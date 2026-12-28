@@ -1,0 +1,16 @@
+video_library_agent_prompts/
+personal-video-library/
+*.zip
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+Thumbs.db
+.vite/
+*.tsbuildinfo
+playwright-report/
+test-results/
