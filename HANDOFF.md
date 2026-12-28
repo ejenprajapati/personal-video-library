@@ -100,13 +100,15 @@ Modified docs: `DEVELOPMENT_PLAN.md` (status/completion), `ARCHITECTURE.md`
 
 - Branch: `feature/phase-1-foundation`
 - Remote: `https://github.com/ejenprajapati/personal-video-library` (private)
-- Phase 1 implementation commit: recorded in the follow-up docs commit on this
-  branch (see `git log`); prior planning-docs commit `c4b5925` on local `main`
-  (carried by this branch, **not** pushed directly to `main`).
-- Push status: this feature branch is pushed after the follow-up HANDOFF
-  commit; the phase report records the verified `ls-remote` result. The
-  private prompt pack (`video_library_agent_prompts/`) is git-ignored and was
-  never staged.
+- Phase 1 implementation commit: `8c19f93` — `feat: implement extension
+  foundation and link saving` (50 files). Prior planning-docs commit
+  `c4b5925` on local `main` is carried by this branch (**not** pushed
+  directly to `main`).
+- Push status: this feature branch (including the follow-up HANDOFF commit
+  that records `8c19f93`) is pushed to `origin` immediately after this
+  commit; the phase completion report records the verified `ls-remote`
+  result. The private prompt pack (`video_library_agent_prompts/`) is
+  git-ignored and was never staged.
 
 ## Known bugs / unresolved issues
 
