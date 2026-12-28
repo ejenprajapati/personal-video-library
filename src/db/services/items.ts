@@ -1,0 +1,237 @@
+import { db as defaultDb, type PersonalLibraryDatabase } from '../database';
+import type {
+  ContentType,
+  SavedItem,
+  WatchStatus,
+} from '../../types/entities';
+import { createId } from '../../utils/id';
+import { cleanText, titleFallbackFromUrl } from '../../utils/text';
+import { parseHttpUrl } from '../../utils/url';
+import { deriveSource } from '../../services/sources/deriveSource';
+import { youtubeContentTypeHint } from '../../services/metadata/providers/youtube';
+import { normaliseUrl } from '../../services/url/normalise';
+
+/**
+ * Saved-item persistence (DATABASE_SCHEMA §4.1).
+ *
+ * Saving a valid URL NEVER depends on metadata: every metadata field is
+ * optional, falls back to URL-derived values, and remains editable later.
+ * Duplicate protection is enforced by the unique `normalisedUrl` index
+ * plus a lookup inside the write transaction.
+ */
+
+export interface SaveItemInput {
+  originalUrl: string;
+  title?: string;
+  description?: string;
+  thumbnailUrl?: string;
+  creator?: string;
+  durationSeconds?: number;
+  contentType?: ContentType;
+  contentTypeHint?: ContentType;
+  watchStatus?: WatchStatus;
+  isArchived?: boolean;
+  notes?: string;
+  /** True when saved from a loaded page (popup/shortcut/page menu);
+   * false for manual pasted URLs and context-menu link targets. */
+  fromPage?: boolean;
+}
+
+export type SaveItemResult =
+  | { status: 'saved'; itemId: string; item: SavedItem }
+  | { status: 'duplicate'; itemId: string; item: SavedItem };
+
+export interface UpdateItemPatch {
+  title?: string;
+  description?: string;
+  thumbnailUrl?: string;
+  creator?: string;
+  durationSeconds?: number;
+  contentType?: ContentType;
+  watchStatus?: WatchStatus;
+  isArchived?: boolean;
+  notes?: string;
+}
+
+function sanitiseDuration(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.round(value);
+}
+
+function sanitiseThumbnail(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  return parseHttpUrl(value) ? value.trim() : undefined;
+}
+
+function resolveContentType(
+  input: SaveItemInput,
+  url: URL,
+): ContentType {
+  return (
+    input.contentType ??
+    input.contentTypeHint ??
+    youtubeContentTypeHint(url) ??
+    (input.fromPage ? 'video' : 'other')
+  );
+}
+
+export async function saveItem(
+  input: SaveItemInput,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SaveItemResult> {
+  const parsed = parseHttpUrl(input.originalUrl);
+  if (!parsed) {
+    throw new Error('Only valid http/https URLs can be saved.');
+  }
+  const originalUrl = input.originalUrl.trim();
+  const normalisedUrl = normaliseUrl(parsed);
+  const source = deriveSource(parsed);
+  const now = Date.now();
+  const item: SavedItem = {
+    id: createId(),
+    originalUrl,
+    normalisedUrl,
+    title: cleanText(input.title) ?? titleFallbackFromUrl(parsed),
+    description: cleanText(input.description),
+    thumbnailUrl: sanitiseThumbnail(input.thumbnailUrl),
+    creator: cleanText(input.creator),
+    durationSeconds: sanitiseDuration(input.durationSeconds),
+    sourceKey: source.sourceKey,
+    sourceName: source.sourceName,
+    sourceHostname: source.sourceHostname,
+    contentType: resolveContentType(input, parsed),
+    watchStatus: input.watchStatus ?? 'want-to-watch',
+    isArchived: input.isArchived ?? false,
+    notes: cleanText(input.notes),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  let result: SaveItemResult | undefined;
+  await database.transaction('rw', database.items, async () => {
+    const existing = await database.items
+      .where('normalisedUrl')
+      .equals(normalisedUrl)
+      .first();
+    if (existing) {
+      result = { status: 'duplicate', itemId: existing.id, item: existing };
+      return;
+    }
+    try {
+      await database.items.add(item);
+      result = { status: 'saved', itemId: item.id, item };
+    } catch (error) {
+      // Lost a race against the unique index: resolve as the existing item.
+      if (error instanceof Error && error.name === 'ConstraintError') {
+        const winner = await database.items
+          .where('normalisedUrl')
+          .equals(normalisedUrl)
+          .first();
+        if (winner) {
+          result = { status: 'duplicate', itemId: winner.id, item: winner };
+          return;
+        }
+      }
+      throw error;
+    }
+  });
+  if (!result) throw new Error('Save did not complete.');
+  return result;
+}
+
+/** Manual dashboard entry: URL (+ optional user title), no extraction. */
+export async function saveManualUrl(
+  input: { url: string; title?: string },
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SaveItemResult> {
+  return saveItem(
+    { originalUrl: input.url, title: input.title, fromPage: false },
+    database,
+  );
+}
+
+export async function getItem(
+  id: string,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem | undefined> {
+  return database.items.get(id);
+}
+
+export async function listAllItems(
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem[]> {
+  return database.items.orderBy('createdAt').reverse().toArray();
+}
+
+export async function recentItems(
+  limit = 5,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem[]> {
+  return database.items.orderBy('createdAt').reverse().limit(limit).toArray();
+}
+
+export async function itemsBySource(
+  sourceKey: string,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem[]> {
+  const items = await database.items
+    .where('sourceKey')
+    .equals(sourceKey)
+    .toArray();
+  return items.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function updateItem(
+  id: string,
+  patch: UpdateItemPatch,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem> {
+  let updated: SavedItem | undefined;
+  await database.transaction('rw', database.items, async () => {
+    const existing = await database.items.get(id);
+    if (!existing) throw new Error('Saved item not found.');
+    updated = {
+      ...existing,
+      title: patch.title !== undefined ? (cleanText(patch.title) ?? existing.title) : existing.title,
+      description:
+        patch.description !== undefined ? cleanText(patch.description) : existing.description,
+      thumbnailUrl:
+        patch.thumbnailUrl !== undefined
+          ? sanitiseThumbnail(patch.thumbnailUrl)
+          : existing.thumbnailUrl,
+      creator: patch.creator !== undefined ? cleanText(patch.creator) : existing.creator,
+      durationSeconds:
+        patch.durationSeconds !== undefined
+          ? sanitiseDuration(patch.durationSeconds)
+          : existing.durationSeconds,
+      contentType: patch.contentType ?? existing.contentType,
+      watchStatus: patch.watchStatus ?? existing.watchStatus,
+      isArchived: patch.isArchived ?? existing.isArchived,
+      notes: patch.notes !== undefined ? cleanText(patch.notes) : existing.notes,
+      updatedAt: Date.now(),
+    };
+    await database.items.put(updated);
+  });
+  if (!updated) throw new Error('Saved item not found.');
+  return updated;
+}
+
+/** Deletes the item and its join rows in one transaction. Series and
+ * collections/tags themselves are never deleted as a side effect. */
+export async function deleteItem(
+  id: string,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<boolean> {
+  let existed = false;
+  await database.transaction(
+    'rw',
+    [database.items, database.itemTags, database.itemCollections],
+    async () => {
+      existed = (await database.items.get(id)) !== undefined;
+      await database.itemTags.where('itemId').equals(id).delete();
+      await database.itemCollections.where('itemId').equals(id).delete();
+      await database.items.delete(id);
+    },
+  );
+  return existed;
+}

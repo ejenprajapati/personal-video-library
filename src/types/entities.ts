@@ -1,0 +1,110 @@
+/** Shared entity types — single source of truth (ARCHITECTURE §4.7).
+ * Field definitions mirror DATABASE_SCHEMA.md exactly. */
+
+export type ContentType =
+  | 'video'
+  | 'movie'
+  | 'tv-series'
+  | 'anime'
+  | 'playlist'
+  | 'other';
+
+export type WatchStatus =
+  | 'want-to-watch'
+  | 'watching'
+  | 'completed'
+  | 'skipped';
+
+export type ViewMode = 'grid' | 'list';
+
+export type SortOrder =
+  | 'created-desc'
+  | 'created-asc'
+  | 'title-asc'
+  | 'updated-desc';
+
+export type TagOrigin = 'manual' | 'suggested';
+
+export interface SavedItem {
+  id: string;
+  originalUrl: string;
+  normalisedUrl?: string;
+  title: string;
+  description?: string;
+  thumbnailUrl?: string;
+  creator?: string;
+  durationSeconds?: number;
+  sourceKey: string;
+  sourceName: string;
+  sourceHostname: string;
+  contentType: ContentType;
+  watchStatus: WatchStatus;
+  isArchived: boolean;
+  notes?: string;
+  seriesId?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  normalisedName: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  normalisedName: string;
+  createdAt: number;
+}
+
+export interface Series {
+  id: string;
+  title: string;
+  thumbnailUrl?: string;
+  description?: string;
+  sourceKey?: string;
+  sourceName?: string;
+  sourceHostname?: string;
+  contentType: ContentType;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ItemTag {
+  itemId: string;
+  tagId: string;
+  origin: TagOrigin;
+  createdAt: number;
+}
+
+export interface ItemCollection {
+  itemId: string;
+  collectionId: string;
+  createdAt: number;
+}
+
+export interface UserPreferences {
+  id: string;
+  viewMode: ViewMode;
+  defaultSort: SortOrder;
+  smartTagsEnabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Metadata returned by the content extractor / produced by provider rules.
+ * Every field is optional: missing metadata must never block a save. */
+export interface ExtractedMetadata {
+  title?: string;
+  description?: string;
+  thumbnailUrl?: string;
+  creator?: string;
+  durationSeconds?: number;
+  contentTypeHint?: ContentType;
+}

@@ -11,8 +11,8 @@
 
 | Phase | Name | Status | Gate to enter |
 |---|---|---|---|
-| 0 | Planning and Architecture | ✅ Documents written; **git checkpoint deferred** (§2) | — (done) |
-| 1 | Foundation and Link Saving | ☐ Not started | User approves Phase 0 docs + resolves Q1/Q3/Q4/Q5/Q6/Q7/Q9 (SPEC §17) |
+| 0 | Planning and Architecture | ✅ Complete — docs committed locally on `main` (`c4b5925`, not pushed directly; carried by the Phase 1 feature branch) | — (done) |
+| 1 | Foundation and Link Saving | ✅ Complete — see `HANDOFF.md` (manual Chrome-GUI load + popup activeTab check still recommended for the user) | User approved Phase 0; Q1 resolved (remote supplied) |
 | 2 | Organization, Smart Tags, Duplicate Detection | ☐ Not started | Phase 1 accepted |
 | 3 | Library Dashboard, Search, and Filtering | ☐ Not started | Phase 2 accepted; Q2 (MiniSearch) approved |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
@@ -38,14 +38,16 @@ report, then **STOP**. No phase starts on the previous phase's momentum.
 Environment inspection (2026-12-28): **not a git repository**, no remotes,
 Git 2.56.1 and `gh` 2.108.0 available, no GitHub URL yet supplied.
 
-- **Phase 0 exception (explicit):** the four planning documents are delivered
-  uncommitted. Per Global §10.1, before Phase 1 begins the user approves the
-  repository setup: `git init` (or adopt an existing remote), remote URL,
-  and the `.gitignore` whose first rule excludes the private prompt pack:
-  `video_library_agent_prompts/`. No URL is invented; no push occurs before
-  that setup is approved (Global §10.5). Phase 0 is therefore reported as
-  *documents complete, git checkpoint pending user decision* — not silently
-  marked fully closed under §10.7.
+- **Repository setup (completed at Phase 1 start, 2026-12-28):** user supplied
+  `https://github.com/ejenprajapati/personal-video-library` (private; remote
+  `main` held only an initial `.gitattributes` commit). Local repo adopted
+  that `main`, `.gitignore` added with the private prompt pack as its first
+  rule, and the Phase 0 documents were committed locally on `main` as
+  `c4b5925 chore: add phase 0 planning documents` (not pushed directly to
+  `main`; the commit travels on the Phase 1 feature branch). Work proceeds
+  on `feature/phase-1-foundation`. A nested `personal-video-library/` clone
+  and a `*.zip` archive sitting in the working folder are git-ignored and
+  untouched.
 - **Branches:** `main` stays the stable integration branch and is never
   worked on directly. One feature branch per phase:
   `feature/phase-1-foundation`, `feature/phase-2-organization`,
@@ -150,6 +152,13 @@ Standard verification commands established in Phase 1 and used at every gate:
   no keep-alive workarounds);
   Tailwind/shadcn version pairing at scaffold time — exact versions pinned in
   `package-lock.json` and recorded in `HANDOFF.md`, docs amended if needed.
+- **Completion note (2026-12-28):** delivered as specified. TypeScript pinned
+  to the v6 line because typescript-eslint does not yet support TS 7 (upstream
+  issue, HANDOFF). Branded Google Chrome ignores `--load-extension`, so the
+  unpacked load was verified in Microsoft Edge (Chromium MV3) via CDP —
+  dashboard manual save persisted to IndexedDB and a worker link-save
+  completed with fallback metadata; popup `activeTab` injection still wants
+  one manual pass in Chrome via `chrome://extensions` (developer mode).
 
 ## Phase 2 — Organization, Smart Tags, and Duplicate Detection
 

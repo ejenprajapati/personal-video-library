@@ -38,7 +38,7 @@ version numbers that cannot be verified from the planning environment.
 | UI | React + TypeScript (strict) + Vite | Two React roots: popup, dashboard |
 | Styling | Tailwind CSS + shadcn/ui (copy-in components on Radix primitives) | Only install components as needed; system font stack (no remote fonts) |
 | Extension platform | Chrome Extension **Manifest V3** | Background service worker; no persistent background page |
-| Build tooling for MV3 | **CRXJS Vite plugin** `[APPROVAL Q7]` | Multi-entry (popup/dashboard/background/content) with HMR in Chrome; manual Vite multi-entry + static manifest copy is the documented fallback if CRXJS blocks Phase 1 exit criteria |
+| Build tooling for MV3 | **CRXJS Vite plugin** `[APPROVAL Q7]` | Multi-entry (popup/dashboard/background) with HMR in Chrome. **Phase 1 implementation note:** the on-action content extractor (§6.4) is built as a standalone IIFE (`dist/content/extractor.js`) by `vite.content.config.ts`, run after the CRXJS build, because it must not be declared as a persistent manifest content script. Manual Vite multi-entry remains the documented fallback if CRXJS blocks a future phase |
 | Local database | **IndexedDB via Dexie.js** | Shared by popup, dashboard, background worker (same extension origin) |
 | Reactive queries | `dexie-react-hooks` (`useLiveQuery`) | No Redux/Zustand in v1 (Decision D6) |
 | Search | **MiniSearch** `[APPROVAL Q2]` | In-memory field-weighted index built from a Dexie snapshot; FlexSearch is the fallback if benchmarks fail |

@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createDatabase, type PersonalLibraryDatabase } from '../database';
+import {
+  deleteItem,
+  getItem,
+  itemsBySource,
+  listAllItems,
+  recentItems,
+  saveItem,
+  saveManualUrl,
+  updateItem,
+} from './items';
+import { getPreferences, updatePreferences } from './preferences';
+
+let testDb: PersonalLibraryDatabase;
+
+beforeEach(() => {
+  testDb = createDatabase(`pvl-test-${crypto.randomUUID()}`);
+});
+
+afterEach(async () => {
+  testDb.close();
+  await testDb.delete();
+});
+
+describe('saveItem', () => {
+  it('saves extracted page metadata with source derivation and defaults', async () => {
+    const result = await saveItem(
+      {
+        originalUrl: 'https://www.youtube.com/watch?v=abc123',
+        title: 'A Video',
+        description: 'Desc',
+        thumbnailUrl: 'https://img.example.com/t.jpg',
+        creator: 'Channel',
+        durationSeconds: 3720,
+        contentTypeHint: 'video',
+        fromPage: true,
+      },
+      testDb,
+    );
+    expect(result.status).toBe('saved');
+    const item = await getItem(result.itemId, testDb);
+    expect(item).toMatchObject({
+      title: 'A Video',
+      sourceKey: 'youtube',
+      sourceName: 'YouTube',
+      contentType: 'video',
+      watchStatus: 'want-to-watch',
+      isArchived: false,
+      normalisedUrl: 'https://youtube.com/watch?v=abc123',
+    });
+    expect(item?.createdAt).toBeGreaterThan(0);
+  });
+
+  it('saves a manual URL with no extraction at all, using fallback title', async () => {
+    const result = await saveManualUrl(
+      { url: 'https://www.kisskh.me/drama/some-great-show' },
+      testDb,
+    );
+    expect(result.status).toBe('saved');
+    const item = await getItem(result.itemId, testDb);
+    expect(item?.title).toBe('Some great show');
+    expect(item?.sourceKey).toBe('kisskh.me');
+    expect(item?.thumbnailUrl).toBeUndefined();
+  });
+
+  it('rejects invalid and unsupported-scheme URLs', async () => {
+    await expect(saveManualUrl({ url: 'javascript:alert(1)' }, testDb)).rejects.toThrow();
+    await expect(saveManualUrl({ url: 'not a url' }, testDb)).rejects.toThrow();
+    await expect(saveManualUrl({ url: 'chrome://settings' }, testDb)).rejects.toThrow();
+    expect(await listAllItems(testDb)).toHaveLength(0);
+  });
+
+  it('detects duplicates through generic normalisation (tracking params)', async () => {
+    const first = await saveItem(
+      { originalUrl: 'https://example.com/watch?episode=1&utm_source=share', title: 'Ep 1' },
+      testDb,
+    );
+    const second = await saveItem(
+      { originalUrl: 'https://example.com/watch?episode=1&fbclid=xyz', title: 'Ep 1 copy' },
+      testDb,
+    );
+    expect(first.status).toBe('saved');
+    expect(second.status).toBe('duplicate');
+    expect(second.itemId).toBe(first.itemId);
+    expect(await listAllItems(testDb)).toHaveLength(1);
+    // Existing metadata is not overwritten by the duplicate attempt.
+    expect((await getItem(first.itemId, testDb))?.title).toBe('Ep 1');
+  });
+
+  it('keeps distinct meaningful parameters as distinct items', async () => {
+    await saveItem({ originalUrl: 'https://example.com/play?episode=1', title: 'One' }, testDb);
+    const other = await saveItem(
+      { originalUrl: 'https://example.com/play?episode=2', title: 'Two' },
+      testDb,
+    );
+    expect(other.status).toBe('saved');
+    expect(await listAllItems(testDb)).toHaveLength(2);
+  });
+});
+
+describe('retrieval, update, delete', () => {
+  it('lists recent items and items by source', async () => {
+    await saveItem({ originalUrl: 'https://youtube.com/watch?v=1', title: 'YT' }, testDb);
+    await saveItem({ originalUrl: 'https://vimeo.com/2', title: 'VM', fromPage: true }, testDb);
+    expect((await recentItems(5, testDb)).map((i) => i.title)).toEqual(['VM', 'YT']);
+    expect((await itemsBySource('youtube', testDb)).map((i) => i.title)).toEqual(['YT']);
+  });
+
+  it('updates editable fields, drops unsafe thumbnails, bumps updatedAt', async () => {
+    const saved = await saveItem(
+      { originalUrl: 'https://example.com/a', title: 'Before' },
+      testDb,
+    );
+    const updated = await updateItem(
+      saved.itemId,
+      { title: 'After', thumbnailUrl: 'javascript:alert(1)', contentType: 'movie' },
+      testDb,
+    );
+    expect(updated.title).toBe('After');
+    expect(updated.thumbnailUrl).toBeUndefined();
+    expect(updated.contentType).toBe('movie');
+    expect(updated.updatedAt).toBeGreaterThanOrEqual(saved.item.createdAt);
+  });
+
+  it('delete removes the item and its join rows only', async () => {
+    const saved = await saveItem(
+      { originalUrl: 'https://example.com/a', title: 'Gone soon' },
+      testDb,
+    );
+    await testDb.tags.add({
+      id: 'tag-1',
+      name: 'demo',
+      normalisedName: 'demo',
+      createdAt: Date.now(),
+    });
+    await testDb.itemTags.add({
+      itemId: saved.itemId,
+      tagId: 'tag-1',
+      origin: 'manual',
+      createdAt: Date.now(),
+    });
+    await testDb.itemCollections.add({
+      itemId: saved.itemId,
+      collectionId: 'missing-collection',
+      createdAt: Date.now(),
+    });
+
+    expect(await deleteItem(saved.itemId, testDb)).toBe(true);
+    expect(await getItem(saved.itemId, testDb)).toBeUndefined();
+    expect(await testDb.itemTags.count()).toBe(0);
+    expect(await testDb.itemCollections.count()).toBe(0);
+    expect(await testDb.tags.count()).toBe(1);
+  });
+});
+
+describe('preferences', () => {
+  it('get-or-create returns defaults once, even concurrently', async () => {
+    const [a, b] = await Promise.all([getPreferences(testDb), getPreferences(testDb)]);
+    expect(a).toMatchObject({ id: 'preferences', viewMode: 'grid', defaultSort: 'created-desc' });
+    expect(b.id).toBe(a.id);
+    expect(await testDb.preferences.count()).toBe(1);
+  });
+
+  it('updates preferences', async () => {
+    const updated = await updatePreferences({ viewMode: 'list' }, testDb);
+    expect(updated.viewMode).toBe('list');
+    expect((await getPreferences(testDb)).viewMode).toBe('list');
+  });
+});
