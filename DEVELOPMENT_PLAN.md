@@ -16,6 +16,7 @@
 | 2 | Organization, Smart Tags, Duplicate Detection | ✅ Complete — see `HANDOFF.md` | Phase 1 accepted; user authorized Phase 2 on 2026-12-29 |
 | 2.1 | UX Completion and Library Management | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1 on 2026-12-29 (enhancement phase; Phase 3 unchanged) |
 | 2.1.1 | Keyboard Shortcut Save-Time Tagging Fix | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1.1 on 2026-12-29 (narrow fix; Phase 3 unchanged) |
+| 2.2 | Dark Mode and GitHub Project Documentation | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.2 on 2026-12-29 (based on integrated `main`) |
 | 3 | Library Dashboard, Search, and Filtering | ☐ Not started | Phase 2 accepted; Q2 (MiniSearch) approved |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ☐ Not started | Phase 4 accepted; Q10 clarified |
@@ -283,6 +284,27 @@ Standard verification commands established in Phase 1 and used at every gate:
   (no migration). Verified by matchMedia-mocked component tests (5 new)
   and an Edge CDP pass (256→72px, persistence across reload, drawer
   open/close paths, no overflow at 390px).
+
+## Phase 2.2 — Dark Mode and GitHub Project Documentation ✅
+
+- **Dark theme:** semantic CSS tokens with a `.dark` override palette
+  (charcoal background → sidebar → card hierarchy, soft-white text,
+  preserved destructive/accent hues); Light/Dark/System selector in the
+  dashboard sidebar (and drawer), persisted as
+  `preferences.theme` (absent = System), applied pre-paint by
+  `bootstrapTheme()` in both entry points and kept live via
+  `useApplyTheme` (shared liveQuery preference + OS change subscription).
+  Hardcoded status colors tokenized (`success`/`warning`/`destructive`).
+- **README.md:** professional root README limited to verified
+  implementation (features, supported sites, stack from `package.json`,
+  architecture diagram, install/usage/dev commands, privacy, status vs
+  roadmap, no license specified yet, screenshot placeholders as a
+  docs path plan with no fake images/badges).
+- **Verification:** typecheck/lint clean, 102 tests (theme resolution,
+  persistence, selector, dashboard application + live system change,
+  bootstrap, popup sharing), build green with compiled-CSS token check,
+  Edge CDP pass (System followed headless dark scheme; Dark persisted
+  across reload; Light restored exact light colors).
 
 ## Phase 3 — Library Dashboard, Search, and Filtering
 

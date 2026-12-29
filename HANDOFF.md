@@ -1,12 +1,36 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 2.1.1 completion)_
+_Last updated: 2026-12-29 (Phase 2.2 completion)_
 
 ## Current development phase
 
-**Phase 2.1.1 — Keyboard Shortcut Save-Time Tagging Fix: complete, pending
-user review.** Phase 3 has **not** started and must not start without
-explicit authorization. Phases 1–2.1 remain complete (see Git below).
+**Phase 2.2 — Dark Mode and GitHub Project Documentation: complete,
+pending user review.** Phase 3 has **not** started and must not start
+without explicit authorization. Phases 1–2.1.1 remain complete and
+integrated on `main` (see Git below); Phase 2.2 branched from that main.
+
+### Dark mode + README (Phase 2.2)
+
+- **Theme system:** semantic tokens in `src/index.css` (`@theme` light
+  values + `.dark` overrides: background `#16171b`, sidebar `#1b1c21`,
+  card/popover `#202228`, soft-white `#e8eaed` text, muted `#9ea3ad`,
+  subtle `#2e3038` borders; light palette unchanged). Components consume
+  tokens only — remaining hardcoded status colors tokenized
+  (`success`, `warning`, destructive tints, card/sidebar surfaces).
+- **Preference:** `preferences.theme` (`light|dark|system`, absent =
+  System; no migration). Both entry points `bootstrapTheme()` before
+  first paint (no wrong-theme flash) and `useApplyTheme()` keeps the
+  `<html class="dark">` synced with the shared liveQuery preference and
+  live OS `prefers-color-scheme` changes — popup and dashboard always agree.
+- **Selector:** Light (Sun) / Dark (Moon) / System (Monitor) segmented
+  control at the top of the dashboard sidebar (icon stack in the rail,
+  full control in the mobile drawer); `aria-pressed` active state.
+- **README.md** at the repo root: verified features only (watch-status
+  UI, notes, search, and backup explicitly listed as planned), supported-
+  sites table, real stack from `package.json`, Mermaid architecture,
+  install/usage/dev sections with actual commands, privacy model,
+  status/roadmap from this plan, “no license specified yet”, screenshot
+  placeholders as planned `docs/screenshots/` paths (no fake images).
 
 ## Git integration into main (2026-12-29)
 
@@ -124,8 +148,9 @@ preserved; no new dependencies were added.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **18 files, 90 tests passed** — Phase 2.1 suites plus: real service-worker listener tests with mocked chrome.* (shortcut saves **before** opening tagging — DB count captured at tab-create time — failed saves open saveError never tagging, duplicates reuse the item preserving notes/tags/status, tagging-open failure keeps the item, context-menu saves open no tagging UI), `SaveTaggingBanner` tests (pre-selected chips, deselect, add-only-selected with suggested origin, Skip/Close preserve the item), and responsive-navigation tests with a matchMedia mock (desktop expand/collapse + persistence across remount, auto-compact band, mobile drawer open/navigate-close/Escape/outside-click/scroll-lock, selection mode after viewport switch) |
-| `npm run build` | ✅ CRXJS + content IIFE builds succeed |
+| `npm test` | ✅ **21 files, 102 tests passed** — all Phase 2.1/2.1.1 suites plus theme tests: resolution matrix (light/dark/system/absent), preference persistence, selector interaction, dashboard application (stored Light beats dark OS, Dark click applies + persists, System follows live OS changes), pre-paint bootstrap, popup applying the shared Dark preference |
+| `npm run build` | ✅ CRXJS + content IIFE builds succeed; compiled CSS verified: utilities emit `var(--color-*)` and `.dark` overrides are present |
+| Real browser theme pass (Edge CDP) | ✅ Headless Edge defaulted to a dark OS scheme → System rendered dark (`rgb(22,23,27)` bg / `rgb(232,234,237)` text, `color-scheme: dark`); Dark persisted across reload; Light restored `rgb(255,255,255)`/`rgb(17,24,39)` exactly |
 | Real browser (Edge/Chromium MV3 via CDP) | ✅ Manual YouTube save rendered `i.ytimg.com/vi/<id>/hqdefault.jpg`; bulk-select 1 → dialog Cancel left count=1 → confirm deleted (count=0) → reload showed empty state. Responsive pass: desktop aside 256px → collapse 72px → **still 72px after reload**; at 390px the desktop aside is `display:none`, drawer opened at 288px with scroll locked, outside-click and Escape both closed it (overflow restored), and `scrollWidth == innerWidth` (no horizontal overflow). Phase 2.1.1 shortcut: CDP-synthesized and OS-level SendKeys Alt+Shift+S attempts did **not** reach the browser accelerator in this environment (no tagging tab) — the command path is covered by the worker-listener tests above; the physical keypress remains a manual Chrome check |
 
 No feature is claimed verified in branded Google Chrome: popup invocation
@@ -155,6 +180,11 @@ unpacked via `chrome://extensions`).
   rail/drawer containers, mobile header), `src/db/services/preferences.ts`
   + `src/types/entities.ts` (`sidebarCollapsed`), `src/index.css`
   (drawer animation), new `src/dashboard/DashboardApp.nav.test.tsx`.
+- Phase 2.2: `src/index.css` (dark tokens), `src/utils/theme.ts` (+tests),
+  `src/hooks/useTheme.ts` (bootstrap + live apply), `src/components/ThemeSelector.tsx`
+  (+tests), theme field in preferences/entity, tokenized status colors in
+  popup/dashboard/banner, pre-paint bootstrap in both `main.tsx`,
+  new `src/dashboard/DashboardApp.theme.test.tsx`, root `README.md`.
 - Docs: `DEVELOPMENT_PLAN.md` (Phase 2.1/2.1.1 sections), `ARCHITECTURE.md`
   and `SPEC.md` (shortcut tagging flow), this `HANDOFF.md`.
   No schema, permission, or dependency changes.
@@ -183,9 +213,10 @@ unpacked via `chrome://extensions`).
 
 ## Git
 
-- **Current branch: `main`** — all completed phases integrated by
-  fast-forward merge (see integration note at top). Integrated tip:
-  `c77be74`; this HANDOFF update is a follow-up docs commit on `main`.
+- **Current branch: `feature/phase-2.2-dark-mode-readme`** (from integrated
+  `main` at `4492d95`). Phase 2.2 commits: `f0e4ecc` dark themes + this
+  docs commit. (`main` itself holds everything through Phase 2.1.1 plus
+  the integration docs commit `4492d95`.)
 - Feature branches (all retained, none deleted): `feature/phase-1-foundation`
   (`2e8778f`) · `feature/phase-2-organization` (`5187cc7`) ·
   `feature/phase-2.1-library-ux` (`015d562`) ·
@@ -193,8 +224,9 @@ unpacked via `chrome://extensions`).
 - Phase commits on main: `8c19f93` Phase 1 · `5337de0` Phase 2 ·
   `30401aa`/`426885f`/`b4832ce` Phase 2.1 ·
   `55420a3` shortcut tagging · `1ede57e` responsive navigation.
-- Push status: `main` pushed fast-forward (`8ef421b..c77be74`, then this
-  docs commit) and verified via `ls-remote`; prompt pack git-ignored/unstaged.
+- Push status: `main` integrated/pushed previously (`4492d95`); this
+  Phase 2.2 branch is pushed after its docs commit and verified via
+  `ls-remote`; prompt pack git-ignored/unstaged.
 
 ## Known limitations
 
@@ -210,7 +242,9 @@ unpacked via `chrome://extensions`).
 - Responsive pixel behavior (overflow, drawer animation smoothness) is
   only partly automatable: jsdom tests assert structure/ARIA/state and
   Edge CDP verified widths/scroll-lock; a visual pass at ~360px in
-  Chrome is still recommended.
+  Chrome is still recommended. Same for dark-mode visual polish:
+  contrast was verified by token values + computed styles in Edge CDP,
+  not by eye in branded Chrome.
 
 ## Manual browser testing instructions
 
@@ -233,11 +267,14 @@ unpacked via `chrome://extensions`).
    tooltips) and reload (preference persists); ~1100px → auto-compact;
    tablet/phone widths → hamburger drawer (navigate, outside-click,
    Escape) with no horizontal overflow.
+8. Theme: in the sidebar selector choose Dark (check popup + cards +
+   dialogs), reload pages (persisted, no flash), try System while
+   toggling the OS theme, then back to Light.
 
 ## Recommended next steps
 
-1. User reviews the integrated `main` + does the manual Chrome pass above.
+1. User reviews Phase 2.2 (merge `feature/phase-2.2-dark-mode-readme`
+   into `main` when approved) + does the manual Chrome pass above.
 2. On explicit authorization only: Phase 3 (complete dashboard, MiniSearch
    search, filters/sorting, full editing incl. tag rename UI, watch
-   statuses, notes) on `feature/phase-3-dashboard`, branched from current
-   `main`.
+   statuses, notes) on `feature/phase-3-dashboard`, branched from `main`.
