@@ -19,6 +19,7 @@ import { useSaveRequest } from '../hooks/useSaveRequest';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
 import { findByUrl } from '../services/duplicates/find';
 import { suggestTags } from '../services/tags/suggestTags';
+import { youtubeThumbnailUrl } from '../services/metadata/providers/youtube';
 import { normaliseNameKey } from '../utils/text';
 import { parseHttpUrl } from '../utils/url';
 
@@ -301,11 +302,16 @@ export default function PopupApp() {
           <p className="text-sm text-muted-foreground">Nothing saved yet.</p>
         ) : (
           <ul className="space-y-2">
-            {recent.map((item) => (
+            {recent.map((item) => {
+              const thumb =
+                (item.thumbnailUrl && parseHttpUrl(item.thumbnailUrl)
+                  ? item.thumbnailUrl
+                  : undefined) ?? youtubeThumbnailUrl(item.originalUrl);
+              return (
               <li key={item.id} className="flex items-center gap-2">
-                {item.thumbnailUrl ? (
+                {thumb ? (
                   <img
-                    src={item.thumbnailUrl}
+                    src={thumb}
                     alt=""
                     loading="lazy"
                     referrerPolicy="no-referrer"
@@ -334,7 +340,8 @@ export default function PopupApp() {
                   </a>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>

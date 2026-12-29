@@ -65,6 +65,16 @@ describe('saveItem', () => {
     expect(item?.thumbnailUrl).toBeUndefined();
   });
 
+  it('persists a derived YouTube thumbnail for manual saves with no extraction', async () => {
+    const result = await saveManualUrl(
+      { url: 'https://youtu.be/abc123_-X?si=share' },
+      testDb,
+    );
+    expect(result.status).toBe('saved');
+    const item = await getItem(result.itemId, testDb);
+    expect(item?.thumbnailUrl).toBe('https://i.ytimg.com/vi/abc123_-X/hqdefault.jpg');
+  });
+
   it('rejects invalid and unsupported-scheme URLs', async () => {
     await expect(saveManualUrl({ url: 'javascript:alert(1)' }, testDb)).rejects.toThrow();
     await expect(saveManualUrl({ url: 'not a url' }, testDb)).rejects.toThrow();

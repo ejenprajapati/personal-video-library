@@ -8,7 +8,10 @@ import { createId } from '../../utils/id';
 import { cleanText, titleFallbackFromUrl } from '../../utils/text';
 import { parseHttpUrl } from '../../utils/url';
 import { deriveSource } from '../../services/sources/deriveSource';
-import { youtubeContentTypeHint } from '../../services/metadata/providers/youtube';
+import {
+  youtubeContentTypeHint,
+  youtubeThumbnailUrl,
+} from '../../services/metadata/providers/youtube';
 import { normaliseUrl } from '../../services/url/normalise';
 
 /**
@@ -93,7 +96,11 @@ export async function saveItem(
     normalisedUrl,
     title: cleanText(input.title) ?? titleFallbackFromUrl(parsed),
     description: cleanText(input.description),
-    thumbnailUrl: sanitiseThumbnail(input.thumbnailUrl),
+    // Page metadata wins; for YouTube URLs with no extracted thumbnail
+    // (manual/link saves) fall back to the deterministic hqdefault URL
+    // derived from the video ID. Still just a URL — no image is fetched
+    // or stored by the save pipeline.
+    thumbnailUrl: sanitiseThumbnail(input.thumbnailUrl) ?? youtubeThumbnailUrl(parsed),
     creator: cleanText(input.creator),
     durationSeconds: sanitiseDuration(input.durationSeconds),
     sourceKey: source.sourceKey,

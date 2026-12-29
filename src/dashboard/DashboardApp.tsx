@@ -11,6 +11,7 @@ import {
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import OrganizePanel from './OrganizePanel';
+import ItemThumbnail from '../components/ItemThumbnail';
 import {
   useAllItems,
   useCollectionAssignments,
@@ -558,19 +559,9 @@ export default function DashboardApp() {
                     focusedItemId === item.id && 'ring-2 ring-ring',
                   )}
                 >
-                  {item.thumbnailUrl ? (
-                    <img
-                      src={item.thumbnailUrl}
-                      alt=""
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="aspect-video w-full rounded-md object-cover"
-                    />
-                  ) : (
-                    <div className="flex aspect-video w-full items-center justify-center rounded-md bg-muted text-lg font-semibold">
-                      {item.sourceName.charAt(0)}
-                    </div>
-                  )}
+                  <div className="relative">
+                    <ItemThumbnail item={item} />
+                  </div>
                   <h3 className="mt-3 line-clamp-2 text-sm font-medium">{item.title}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {item.sourceName} · {item.contentType} ·{' '}

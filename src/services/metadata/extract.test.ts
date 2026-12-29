@@ -67,6 +67,29 @@ describe('extractMetadata', () => {
     expect(metadata.contentTypeHint).toBe('playlist');
   });
 
+  it('derives a YouTube thumbnail when the page supplies none (Phase 2.1)', () => {
+    setPage('<meta property="og:title" content="Some Video - YouTube" />', 'Some Video - YouTube');
+    for (const url of [
+      'https://www.youtube.com/watch?v=abc123_-X',
+      'https://www.youtube.com/shorts/abc123_-X',
+      'https://youtu.be/abc123_-X',
+    ]) {
+      expect(extractMetadata(document, url).thumbnailUrl).toBe(
+        'https://i.ytimg.com/vi/abc123_-X/hqdefault.jpg',
+      );
+    }
+  });
+
+  it('prefers page-supplied og:image over the derived YouTube thumbnail', () => {
+    setPage(
+      '<meta property="og:title" content="Some Video - YouTube" /><meta property="og:image" content="https://i.ytimg.com/vi/abc123_-X/maxresdefault.jpg" />',
+      'Some Video - YouTube',
+    );
+    expect(
+      extractMetadata(document, 'https://www.youtube.com/watch?v=abc123_-X').thumbnailUrl,
+    ).toBe('https://i.ytimg.com/vi/abc123_-X/maxresdefault.jpg');
+  });
+
   it('never throws on an empty document', () => {
     setPage('', '');
     expect(() => extractMetadata(document, 'https://example.com/')).not.toThrow();
