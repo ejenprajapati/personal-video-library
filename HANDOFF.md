@@ -1,50 +1,48 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 2.3 completion)_
+_Last updated: 2026-12-29 (Phase 3.2 completion)_
 
 ## Current development phase
 
-**Phase 2.3 — Intelligent Content Detection and Library Classification:
-complete, pending user review.** No later development phase was started.
+**Phase 3.2 — Universal Thumbnail and Poster Extraction: complete, pending
+review.** No later phase started.
 
 ## Implementation summary
 
-- Added a deterministic, dependency-free classifier with
-  `high | medium | low` confidence.
-- Source is still hostname-derived; content type is independent and now
-  supports `video`, `movie`, `tv-series`, `anime`, `playlist`, and
-  `bookmark`. Existing database `other` remains backward-compatible and is
-  exposed as `bookmark` in UI/filter boundaries — no database migration.
-- YouTube watch/shorts/live URLs are videos; YouTube playlist URLs are
-  playlists. YouTube duplicate normalization remains unchanged.
-- Added GoPlay and KissKH public-page adapters (title/meta/LD/URL hints).
-  They contain no private APIs, auth scraping, DRM bypass, or protected
-  content access.
-- Unknown/manual pages and articles fall back to `bookmark`, never generic
-  video. Gmail URLs are bookmark fallback and require no Gmail permissions.
-- Low-confidence saves persist first, then the existing post-save dashboard
-  banner offers What are you saving? (six choices) + Confirm/Skip in
-  combination with smart-tag selection. The item is never lost or duplicated.
-- Reclassification is user-facing in the edit dialog. Series items require
-  explicit confirmation before detaching when moved out of series-compatible
-  types.
-- Added Library content-type views/counts: Videos, Movies, TV Series,
-  Anime, Playlists, Bookmarks. Type filtering/search normalization also
-  maps legacy `other` to bookmark.
+- Added a reusable `extractUniversalThumbnail(doc, pageUrl)` pipeline:
+  JSON-LD → Open Graph (`og:image`, `og:image:url`, `og:image:secure_url`)
+  → Twitter/X image → standard metadata → conservative main-content DOM.
+  Provider-specific metadata is merged before generic candidates and
+  YouTube URL fallback remains the final provider fallback.
+- JSON-LD supports image strings, ImageObjects (`url`/`contentUrl`), arrays,
+  thumbnails/posters and nested `@graph`/mainEntity structures.
+- Relative URLs resolve against the page URL. HTTP/HTTPS-only validation
+  rejects `javascript:`, `data:`, malformed URLs and obvious tracking-pixel
+  paths. Valid CDN URLs with query parameters require no file extension.
+- YouTube behavior remains unchanged: watch/Short/live/`youtu.be` URLs derive
+  `hqdefault.jpg`; OG/JSON-LD metadata is preferred when available.
+- GoPlay/KissKH providers now inspect public OG, Twitter and JSON-LD image
+  metadata through the provider-adapter module. They do not invent DOM
+  selectors or call private APIs; no protected/authentication scraping.
+- Generic providers (Netflix, Vimeo, Twitch and unknown sites) get the full
+  generic pipeline; no broad host permission or external image service is
+  introduced.
+- Duplicate refresh preserves the previous valid thumbnail if refreshed
+  extraction yields no valid image. `refreshItemMetadata` sanitizes values
+  and only replaces a valid stored URL.
+- `ItemThumbnail` continues to render stored URL → YouTube fallback →
+  source placeholder, with one failure state and no retry loop. Popup
+  thumbnails continue to use the same URL/placeholder behavior.
 
-## Files changed
+## Provider limitations
 
-- `src/services/metadata/contentClassification.ts` + tests.
-- `src/services/metadata/classificationTypes.ts`.
-- `src/services/metadata/providers/videoAdapters.ts` + tests.
-- `src/services/metadata/extract.ts`, `src/services/metadata/classify.ts`.
-- `src/db/services/items.ts` + classification/reclassification tests.
-- `src/dashboard/SaveTaggingBanner.tsx`, `EditSavedItemDialog.tsx`,
-  `DashboardApp.tsx` for confirmation/UI/count/navigation behavior.
-- `src/types/entities.ts`, `src/services/search/librarySearch.ts` for
-  bookmark compatibility and filtering.
-- Planning docs: `SPEC.md`, `ARCHITECTURE.md`, `DATABASE_SCHEMA.md`,
-  `DEVELOPMENT_PLAN.md`, this handoff.
+- Unit-tested: generic metadata, JSON-LD, OG/Twitter, URL resolution,
+  GoPlay/KissKH adapter public metadata fixtures, YouTube fallback.
+- Real GoPlay/KissKH poster success still depends on the live page exposing
+  usable OG/JSON-LD/public DOM metadata. No provider is claimed verified
+  against real sites here unless a browser run is performed.
+- Netflix/Vimeo/Twitch rely on generic public metadata/DOM extraction; no
+  provider-specific private endpoint or undocumented structure is used.
 
 ## Verification
 
@@ -52,43 +50,38 @@ complete, pending user review.** No later development phase was started.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **27 files, 125 tests passed** |
+| `npm test` | ✅ **28 files, 134 tests passed** |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
-## Known limitations
+## Files changed
 
-- GoPlay/KissKH adapters are public-page/fixture-based; real protected or
-  dynamically loaded layouts may require browser confirmation/adapter tuning.
-- GoPlay/KissKH episode-to-series creation is not fully automatic; where
-  sufficient public metadata is available, season/episode hints are
-  preserved for the existing series relationship UI, without title guessing.
-- Low-confidence popup/save tagging is combined through the extension-owned
-  post-save dashboard banner, not a competing modal chain.
-- Existing `other` records are mapped at UI/filter boundaries rather than
-  migrated automatically.
+- `src/services/metadata/imageExtraction.ts` + tests.
+- `src/services/metadata/extract.ts` — universal pipeline integration.
+- `src/services/metadata/providers/videoAdapters.ts` — provider thumbnail
+  metadata candidate support for GoPlay/KissKH.
+- `src/components/ItemThumbnail.tsx` — already URL/failure/placeholder-based;
+  retained with universal candidates as the database/persistence source.
+- `src/db/services/items.ts` — thumbnail refresh preservation and
+  existing update semantics.
+- `ARCHITECTURE.md`, `DEVELOPMENT_PLAN.md`, `HANDOFF.md` updated.
 
 ## Manual Chrome testing
 
-1. Save YouTube watch/Short/Live/playlist URLs and verify the expected type.
-2. Save an ordinary article and Gmail URL; verify both show `Bookmark`.
-3. Save an uncertain page and verify low-confidence confirmation appears
-   after persistence, with Confirm/Skip; verify Skip never deletes/duplicates.
-4. Edit a series item to Bookmark/Movie and confirm the series-detach warning.
-5. Open Library views and verify counts/search/source filters remain
-   independent of content-type filters.
+1. Save YouTube watch/Short/Live/playlist and verify posters/thumbnails.
+2. Save public GoPlay/KissKH movie/series/episode pages and inspect real
+   poster extraction; record any provider limitation if metadata is absent.
+3. Save Netflix/Vimeo/Twitch/public article pages and verify real OG/Twitter
+   image or the source placeholder fallback.
+4. Refresh a duplicate with a missing thumbnail and verify it improves;
+   refresh with a broken image and verify the previous thumbnail stays.
+5. Test popup, dashboard cards and dark/light themes for broken-image fallback.
 
 ## Git
 
-- Corrected feature branch name: `feature/phase-3.1-content-classification`
-  (the implementation branch was previously published as
-  `feature/phase-2.3-content-classification`; it was renamed locally and
-  mirrored with the requested name, preserving the same commits and tip).
-- Implementation commit: `1f35daa`
-- Docs commit: `e31920b`
-- Push status: requested branch and implementation tip are pushed; the old
-  published branch remains available and has not been deleted.
+- Branch: `feature/phase-3.2-universal-thumbnails`
+- Implementation commit + docs commit: created before push; see `git log`.
 
 ## Next phase
 
-No later phase started. Next step requires explicit approval.
+No later phase started. Waiting for explicit approval.

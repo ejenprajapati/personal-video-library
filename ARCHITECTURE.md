@@ -240,7 +240,21 @@ requests do not leak even the (opaque) extension origin beyond what the image
 host unavoidably sees. All page/import text renders as React text; URLs are
 validated `http:`/`https:` before being used as `href`/`src`.
 
-## 6. Metadata extraction and content classification design (Phase 2.3)
+## 6. Metadata extraction and content classification design
+
+### Universal thumbnail pipeline (Phase 3.2)
+
+The reusable pipeline ranks candidates with provider metadata first, then
+JSON-LD image fields, Open Graph (`og:image`, `og:image:url`,
+`og:image:secure_url`), Twitter/X image fields, standard image metadata,
+and conservative main-content DOM `<img>` fallbacks. Relative URLs are
+resolved against the page URL, HTTP/HTTPS-only is enforced, malformed and
+unsafe schemes are rejected, tracking-pixel/decorative paths are ignored,
+and only valid URL strings are stored. YouTube video IDs retain the existing
+`hqdefault.jpg` fallback. Providers (YouTube, GoPlay, KissKH, Netflix,
+Vimeo, Twitch) can supply better candidates; generic extraction remains the
+fallback for unknown sites. Item rendering uses the stored URL, YouTube
+fallback, or source placeholder, and failed `<img>` loads never retry. (Phase 2.3)
 
 Source and content type are independent axes: `deriveSource(url)` returns
 where the item came from (YouTube, GoPlay, KissKH, Gmail, hostname, …), while

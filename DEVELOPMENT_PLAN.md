@@ -19,6 +19,7 @@
 | 2.2 | Dark Mode and GitHub Project Documentation | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.2 on 2026-12-29 (based on integrated `main`) |
 | 3.1 | Intelligent Content Detection and Library Classification | ✅ Complete — see `HANDOFF.md` (branch renamed to `feature/phase-3.1-content-classification`) |
 | 3 | Library Dashboard, Search, and Filtering | ✅ Complete — see `HANDOFF.md` | Phase 2 accepted; Q2 (MiniSearch) approved |
+| 3.2 | Universal Thumbnail and Poster Extraction | ✅ Complete — see `HANDOFF.md` |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ☐ Not started | Phase 4 accepted; Q10 clarified |
 
