@@ -231,6 +231,14 @@ export async function updateItem(
   return updated;
 }
 
+export async function setWatchStatus(
+  id: string,
+  watchStatus: WatchStatus,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem> {
+  return updateItem(id, { watchStatus }, database);
+}
+
 export interface RefreshMetadataInput {
   title?: string;
   description?: string;

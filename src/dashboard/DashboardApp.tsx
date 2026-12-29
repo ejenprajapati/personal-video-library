@@ -34,7 +34,7 @@ import { useLibrarySearch } from '../hooks/useLibrarySearch';
 import type { LibraryFilters, LibrarySort } from '../services/search/types';
 import EditSavedItemDialog from './EditSavedItemDialog';
 import SavedItemListView from './SavedItemListView';
-import type { SavedItem, ThemePreference } from '../types/entities';
+import type { SavedItem, ThemePreference, WatchStatus } from '../types/entities';
 import SaveTaggingBanner from './SaveTaggingBanner';
 import ItemThumbnail from '../components/ItemThumbnail';
 import {
@@ -57,7 +57,7 @@ import {
   deleteCollection,
   renameCollection,
 } from '../db/services/collections';
-import { deleteItem, deleteItems, saveManualUrl } from '../db/services/items';
+import { deleteItem, deleteItems, saveManualUrl, setWatchStatus } from '../db/services/items';
 import { createSeries, deleteSeries } from '../db/services/series';
 import { computeSeriesProgress } from '../services/series/progress';
 import { parseHttpUrl } from '../utils/url';
@@ -1228,6 +1228,21 @@ export default function DashboardApp() {
                     )}
                   </div>
                   <h3 className="mt-3 line-clamp-2 min-h-10 text-sm font-medium">{item.title}</h3>
+                  <label className="mt-2 flex items-center gap-2 text-xs">
+                    <span className="text-muted-foreground">Watch status</span>
+                    <select
+                      aria-label={`Watch status for ${item.title}`}
+                      value={item.watchStatus}
+                      onChange={(event) =>
+                        void setWatchStatus(item.id, event.target.value as WatchStatus).catch(() => undefined)
+                      }
+                      className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                    >
+                      {['want-to-watch', 'watching', 'completed', 'skipped'].map((status) => (
+                        <option key={status} value={status}>{status.replaceAll('-', ' ')}</option>
+                      ))}
+                    </select>
+                  </label>
                   <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
                     {item.sourceName} · {item.contentType} ·{' '}
                     {new Date(item.createdAt).toLocaleDateString()}

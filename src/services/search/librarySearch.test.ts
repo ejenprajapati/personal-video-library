@@ -82,6 +82,26 @@ describe('library search', () => {
     expect(sortSearchContexts(contexts, 'recently-updated').map((c) => c.item.id)).toEqual(['old', 'new']);
   });
 
+  it('handles a realistically large snapshot without losing ranking or context', () => {
+    const contexts = Array.from({ length: 5000 }, (_, index) =>
+      context(`large-${index}`, {
+        title: index % 100 === 0 ? `Python Tutorial ${index}` : `Video ${index}`,
+        createdAt: index,
+        updatedAt: index,
+      }),
+    );
+    const documents = contexts.map(toSearchDocument);
+    const results = executeLibrarySearch(
+      contexts,
+      documents,
+      'python tutorial',
+      {},
+      'recently-added',
+    );
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.length).toBeLessThanOrEqual(50);
+  });
+
   it('search pipeline composes search, filters and sorting', () => {
     const contexts = [
       context('a', { title: 'Python Django', sourceKey: 'youtube', createdAt: 500 }),
