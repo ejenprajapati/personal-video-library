@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type MouseEvent,
+} from 'react';
 import {
   AlertTriangle,
   ExternalLink,
@@ -82,6 +89,11 @@ export default function DashboardApp() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerVisible = drawerOpen && !isDesktop;
   const hamburgerRef = useRef<HTMLButtonElement | null>(null);
+  const [railTooltip, setRailTooltip] = useState<{
+    label: string;
+    left: number;
+    top: number;
+  } | null>(null);
 
   // Mobile drawer: Escape closes + restores focus; body scroll locked
   // while open (subscription effect — cleanup restores both).
@@ -369,21 +381,32 @@ export default function DashboardApp() {
     setDrawerOpen(false);
     hamburgerRef.current?.focus();
   };
-  const collapsedTooltip = (label: string) => (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 hidden -translate-y-1/2 rounded bg-foreground px-2 py-1 text-xs font-medium whitespace-nowrap text-background group-focus-within:block group-hover:block"
-    >
-      {label}
-    </span>
-  );
+  // Fixed-position rail tooltips (Phase 2.2 refinement): absolute tooltips
+  // inside the rail get clipped by its scroll container; a fixed layer
+  // anchored to the hovered/focused control's rect never clips.
+  const showRailTooltip = (
+    event: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>,
+    label: string,
+  ) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setRailTooltip({ label, left: rect.right + 8, top: rect.top + rect.height / 2 });
+  };
+  const railTooltipProps = (collapsed: boolean, label: string) =>
+    collapsed
+      ? {
+          onMouseEnter: (event: MouseEvent<HTMLElement>) => showRailTooltip(event, label),
+          onMouseLeave: () => setRailTooltip(null),
+          onFocus: (event: FocusEvent<HTMLElement>) => showRailTooltip(event, label),
+          onBlur: () => setRailTooltip(null),
+        }
+      : {};
 
   const sidebarContent = (collapsed: boolean, inDrawer: boolean) => (
     <>
         <div
           className={cn(
             'flex items-center gap-2',
-            collapsed ? 'justify-center' : 'justify-between',
+            collapsed ? 'justify-center pb-1' : 'justify-between',
           )}
         >
           {!collapsed && (
@@ -418,7 +441,13 @@ export default function DashboardApp() {
           )}
         </div>
 
-        <div className={collapsed ? 'mt-3 flex justify-center' : 'mt-3'}>
+        <div
+          className={cn(
+            collapsed
+              ? 'mt-2 mb-2 flex justify-center'
+              : 'mt-3 mb-2',
+          )}
+        >
           <ThemeSelector
             value={themePreference}
             onChange={setThemePreference}
@@ -426,7 +455,10 @@ export default function DashboardApp() {
           />
         </div>
 
-        <nav aria-label="Library" className="mt-4 space-y-4">
+        <nav
+          aria-label="Library"
+          className={collapsed ? 'mt-2 space-y-5' : 'mt-4 space-y-4'}
+        >
           <div>
             <button
               type="button"
@@ -434,6 +466,7 @@ export default function DashboardApp() {
               aria-current={selection.kind === 'all' ? 'page' : undefined}
               aria-label={collapsed ? 'All Saved' : undefined}
               className={navButtonClass(selection.kind === 'all', collapsed)}
+              {...railTooltipProps(collapsed, 'All Saved')}
             >
               <LayoutGrid className="size-5 shrink-0" aria-hidden />
               {!collapsed && (
@@ -442,7 +475,6 @@ export default function DashboardApp() {
                   <span className="text-xs text-muted-foreground">{items?.length ?? 0}</span>
                 </>
               )}
-              {collapsed && collapsedTooltip('All Saved')}
             </button>
           </div>
 
@@ -467,6 +499,7 @@ export default function DashboardApp() {
                   selection.kind === 'source' && selection.key === source.key,
                   collapsed,
                 )}
+                {...railTooltipProps(collapsed, source.name)}
               >
                 {source.key === 'youtube' ? (
                   <MonitorPlay className="size-5 shrink-0" aria-hidden />
@@ -479,7 +512,6 @@ export default function DashboardApp() {
                     <span className="text-xs text-muted-foreground">{source.count}</span>
                   </>
                 )}
-                {collapsed && collapsedTooltip(source.name)}
               </button>
             ))}
           </div>
@@ -557,6 +589,7 @@ export default function DashboardApp() {
                         ),
                         'flex-1',
                       )}
+                      {...railTooltipProps(collapsed, collection.name)}
                     >
                       <Folder className="size-5 shrink-0" aria-hidden />
                       {!collapsed && (
@@ -567,7 +600,6 @@ export default function DashboardApp() {
                           </span>
                         </>
                       )}
-                      {collapsed && collapsedTooltip(collection.name)}
                     </button>
                     {!collapsed && (
                     <button
@@ -663,10 +695,10 @@ export default function DashboardApp() {
                     ),
                     'flex-1',
                   )}
+                  {...railTooltipProps(collapsed, series.title)}
                 >
                   <Tv className="size-5 shrink-0" aria-hidden />
                   {!collapsed && <span>{series.title}</span>}
-                  {collapsed && collapsedTooltip(series.title)}
                 </button>
                 {!collapsed && (
                 <button
@@ -709,12 +741,12 @@ export default function DashboardApp() {
             onClick={() => setSidebarPreference(false)}
             aria-label="Add by URL"
             className="group relative flex w-full items-center justify-center rounded-md px-2 py-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            {...railTooltipProps(true, 'Add by URL')}
           >
             <Link2 className="size-5" aria-hidden />
-            {collapsedTooltip('Add by URL')}
           </button>
         ) : (
-          <form onSubmit={handleManualSave} className="mt-8 space-y-2">
+          <form onSubmit={handleManualSave} className="mt-6 space-y-2">
           <h2 className="text-sm font-medium">Add by URL</h2>
           <Input
             value={manualUrl}
@@ -881,7 +913,7 @@ export default function DashboardApp() {
             </p>
           </div>
         ) : (
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-6 grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {visibleItems.map((item) => {
               const itemTags = tagsByItem.get(item.id) ?? [];
               const itemCollections = collectionsByItem.get(item.id) ?? [];
@@ -892,14 +924,14 @@ export default function DashboardApp() {
                 <li
                   key={item.id}
                   className={cn(
-                    'self-start rounded-lg border border-border bg-card p-3 text-card-foreground',
+                    'flex h-full flex-col rounded-lg border border-border bg-card p-3 text-card-foreground',
                     focusedItemId === item.id && 'ring-2 ring-ring',
                     bulkActive &&
                       selectedIdSet.has(item.id) &&
                       'border-primary ring-2 ring-ring',
                   )}
                 >
-                  <div className="relative">
+                  <div className="relative aspect-video w-full overflow-hidden rounded-md">
                     <ItemThumbnail item={item} />
                     {bulkActive && (
                       <label className="absolute top-2 left-2 flex cursor-pointer items-center justify-center rounded bg-background/95 p-1.5 shadow">
@@ -914,8 +946,8 @@ export default function DashboardApp() {
                       </label>
                     )}
                   </div>
-                  <h3 className="mt-3 line-clamp-2 text-sm font-medium">{item.title}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <h3 className="mt-3 line-clamp-2 min-h-10 text-sm font-medium">{item.title}</h3>
+                  <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
                     {item.sourceName} · {item.contentType} ·{' '}
                     {new Date(item.createdAt).toLocaleDateString()}
                     {itemSeries
@@ -931,7 +963,7 @@ export default function DashboardApp() {
                       : ''}
                   </p>
                   {(itemTags.length > 0 || itemCollections.length > 0) && (
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
                       {itemTags.slice(0, 4).join(' · ')}
                       {itemCollections.length > 0
                         ? `${itemTags.length > 0 ? ' — ' : ''}in ${itemCollections
@@ -940,7 +972,10 @@ export default function DashboardApp() {
                         : ''}
                     </p>
                   )}
-                  <div className="mt-3 flex items-center gap-2">
+                  {expandedItemId === item.id && (
+                    <OrganizePanel key={item.id} item={item} />
+                  )}
+                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
                     {parseHttpUrl(item.originalUrl) && (
                       <Button asChild size="sm" variant="outline">
                         <a href={item.originalUrl} target="_blank" rel="noreferrer">
@@ -969,9 +1004,6 @@ export default function DashboardApp() {
                       <Trash2 aria-hidden /> Delete
                     </Button>
                   </div>
-                  {expandedItemId === item.id && (
-                    <OrganizePanel key={item.id} item={item} />
-                  )}
                 </li>
               );
             })}
@@ -979,6 +1011,16 @@ export default function DashboardApp() {
         )}
         </main>
       </div>
+
+      {effectiveCollapsed && railTooltip && (
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-[100] -translate-y-1/2 rounded-md bg-foreground px-2 py-1 text-xs font-medium whitespace-nowrap text-background shadow-md"
+          style={{ left: railTooltip.left, top: railTooltip.top }}
+        >
+          {railTooltip.label}
+        </div>
+      )}
 
       {drawerVisible && (
         <>

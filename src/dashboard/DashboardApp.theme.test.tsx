@@ -67,7 +67,7 @@ describe('DashboardApp theme application', () => {
     systemDark = true;
     await updatePreferences({ theme: 'light' });
     render(<DashboardApp />);
-    await screen.findByRole('button', { name: 'Light' });
+    await screen.findByRole('combobox', { name: 'Appearance' });
     // Preferences load async via liveQuery; wait for Light to be applied.
     await waitFor(() => {
       expect(document.documentElement.classList.contains('dark')).toBe(false);
@@ -76,7 +76,9 @@ describe('DashboardApp theme application', () => {
 
   it('selector Dark applies immediately and persists', async () => {
     render(<DashboardApp />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Dark' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Appearance' }), {
+      target: { value: 'dark' },
+    });
     await waitFor(() => {
       expect(document.documentElement.classList.contains('dark')).toBe(true);
     });
@@ -88,7 +90,7 @@ describe('DashboardApp theme application', () => {
   it('System follows live OS theme changes', async () => {
     await updatePreferences({ theme: 'system' });
     render(<DashboardApp />);
-    await screen.findByRole('button', { name: 'System' });
+    await screen.findByRole('combobox', { name: 'Appearance' });
     expect(document.documentElement.classList.contains('dark')).toBe(false);
 
     await act(async () => {
