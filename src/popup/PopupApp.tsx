@@ -14,6 +14,7 @@ import {
 import { Button } from '../components/ui/button';
 import TagSuggestionPicker from '../components/TagSuggestionPicker';
 import { useItem, usePreferences, useRecentItems } from '../hooks/useItems';
+import { useApplyTheme } from '../hooks/useTheme';
 import { useSaveRequest } from '../hooks/useSaveRequest';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
 import { findByUrl } from '../services/duplicates/find';
@@ -44,6 +45,7 @@ export default function PopupApp() {
   const { state, run } = useSaveRequest();
   const recent = useRecentItems(5);
   const preferences = usePreferences();
+  useApplyTheme();
   // Save-time tagging state (Phase 2.1), all scoped by itemId so a stale
   // selection/applied/skipped state can never leak into the next save.
   // Selection keys null means "all current suggestions selected" (default).
@@ -224,7 +226,7 @@ export default function PopupApp() {
         </Button>
 
         {state.phase === 'saved' && (
-          <p className="flex items-center gap-2 text-sm text-green-700" role="status">
+          <p className="flex items-center gap-2 text-sm text-success" role="status">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
             Saved.
             <button
@@ -237,7 +239,7 @@ export default function PopupApp() {
           </p>
         )}
         {state.phase === 'duplicate' && (
-          <p className="flex items-center gap-2 text-sm text-amber-800" role="status">
+          <p className="flex items-center gap-2 text-sm text-warning" role="status">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
             Already saved.
             <button
@@ -258,7 +260,7 @@ export default function PopupApp() {
           </p>
         )}
         {savedItemId && appliedNames && (
-          <p className="flex items-center gap-2 text-sm text-green-700" role="status">
+          <p className="flex items-center gap-2 text-sm text-success" role="status">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
             Added tags: {appliedNames.join(', ')}
           </p>
@@ -307,7 +309,7 @@ export default function PopupApp() {
           </p>
         )}
         {state.phase === 'unknown' && (
-          <div className="space-y-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+          <div className="space-y-2 rounded-md bg-warning/10 p-3 text-sm text-warning" role="alert">
             <p className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
               {state.message}

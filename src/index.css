@@ -1,8 +1,16 @@
 @import "tailwindcss";
 
+/* Semantic theme tokens (Phase 2.2). Utilities reference these custom
+ * properties, so redefining them under `.dark` (on <html>) re-themes the
+ * whole extension — components must use tokens, never raw colors. */
 @theme {
   --color-background: #ffffff;
   --color-foreground: #111827;
+  --color-card: #ffffff;
+  --color-card-foreground: #111827;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #111827;
+  --color-sidebar: #ffffff;
   --color-primary: #111827;
   --color-primary-foreground: #f9fafb;
   --color-secondary: #f3f4f6;
@@ -13,12 +21,44 @@
   --color-accent-foreground: #111827;
   --color-destructive: #dc2626;
   --color-destructive-foreground: #ffffff;
+  --color-success: #15803d;
+  --color-warning: #92400e;
   --color-border: #e5e7eb;
   --color-input: #d1d5db;
   --color-ring: #2563eb;
   --radius-lg: 0.5rem;
   --radius-md: 0.375rem;
   --radius-sm: 0.25rem;
+}
+
+:root {
+  color-scheme: light;
+}
+
+/* Dark surface hierarchy: charcoal background -> slightly lighter sidebar
+ * -> lighter cards/popovers -> subtle borders. Not pure black anywhere. */
+.dark {
+  color-scheme: dark;
+  --color-background: #16171b;
+  --color-foreground: #e8eaed;
+  --color-card: #202228;
+  --color-card-foreground: #e8eaed;
+  --color-popover: #202228;
+  --color-popover-foreground: #e8eaed;
+  --color-sidebar: #1b1c21;
+  --color-primary: #e8eaed;
+  --color-primary-foreground: #141519;
+  --color-secondary: #26282f;
+  --color-secondary-foreground: #e8eaed;
+  --color-muted: #23242a;
+  --color-muted-foreground: #9ea3ad;
+  --color-accent: #2b2d34;
+  --color-accent-foreground: #e8eaed;
+  --color-success: #4ade80;
+  --color-warning: #f5c542;
+  --color-border: #2e3038;
+  --color-input: #3a3d46;
+  --color-ring: #7aa5ff;
 }
 
 @keyframes pvl-slide-in-left {

@@ -12,7 +12,7 @@ import {
   saveManualUrl,
   updateItem,
 } from './items';
-import { getPreferences, updatePreferences } from './preferences';
+import { getPreferences, queryPreferences, updatePreferences } from './preferences';
 
 let testDb: PersonalLibraryDatabase;
 
@@ -244,5 +244,13 @@ describe('preferences', () => {
     const updated = await updatePreferences({ viewMode: 'list' }, testDb);
     expect(updated.viewMode).toBe('list');
     expect((await getPreferences(testDb)).viewMode).toBe('list');
+  });
+
+  it('persists the theme preference through the read-only query', async () => {
+    expect((await queryPreferences(testDb)).theme).toBeUndefined();
+    await updatePreferences({ theme: 'dark' }, testDb);
+    expect((await queryPreferences(testDb)).theme).toBe('dark');
+    await updatePreferences({ theme: 'light' }, testDb);
+    expect((await getPreferences(testDb)).theme).toBe('light');
   });
 });

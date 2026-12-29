@@ -25,6 +25,9 @@ export type SortOrder =
 
 export type TagOrigin = 'manual' | 'suggested';
 
+/** Theme preference (Phase 2.2). Absent on the record means 'system'. */
+export type ThemePreference = 'light' | 'dark' | 'system';
+
 export interface SavedItem {
   id: string;
   originalUrl: string;
@@ -98,6 +101,8 @@ export interface UserPreferences {
    * unset: expanded on wide screens, auto-compact in the 1024–1279px
    * band. No schema migration — preferences is a keyed singleton table. */
   sidebarCollapsed?: boolean;
+  /** Theme selection (Phase 2.2). Absent means 'system' (OS preference). */
+  theme?: ThemePreference;
   createdAt: number;
   updatedAt: number;
 }

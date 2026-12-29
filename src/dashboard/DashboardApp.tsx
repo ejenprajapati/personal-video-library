@@ -20,6 +20,9 @@ import {
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import OrganizePanel from './OrganizePanel';
+import ThemeSelector from '../components/ThemeSelector';
+import { useApplyTheme } from '../hooks/useTheme';
+import type { ThemePreference } from '../types/entities';
 import SaveTaggingBanner from './SaveTaggingBanner';
 import ItemThumbnail from '../components/ItemThumbnail';
 import {
@@ -69,6 +72,7 @@ export default function DashboardApp() {
   const tagAssignments = useTagAssignments();
   const collectionAssignments = useCollectionAssignments();
   const preferences = usePreferences();
+  const { preference: themePreference } = useApplyTheme();
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const inCompactBand = useMediaQuery(COMPACT_BAND_MEDIA_QUERY);
   // Desktop collapse: explicit persisted preference wins; when unset,
@@ -354,6 +358,9 @@ export default function DashboardApp() {
     void updatePreferences({ sidebarCollapsed: collapsed }).catch(() => undefined);
   };
   const toggleSidebar = () => setSidebarPreference(!effectiveCollapsed);
+  const setThemePreference = (theme: ThemePreference) => {
+    void updatePreferences({ theme }).catch(() => undefined);
+  };
   const handleNavigate = (next: Selection) => {
     setSelection(next);
     setDrawerOpen(false);
@@ -411,7 +418,15 @@ export default function DashboardApp() {
           )}
         </div>
 
-        <nav aria-label="Library" className="mt-6 space-y-4">
+        <div className={collapsed ? 'mt-3 flex justify-center' : 'mt-3'}>
+          <ThemeSelector
+            value={themePreference}
+            onChange={setThemePreference}
+            collapsed={collapsed}
+          />
+        </div>
+
+        <nav aria-label="Library" className="mt-4 space-y-4">
           <div>
             <button
               type="button"
@@ -718,12 +733,12 @@ export default function DashboardApp() {
             {savingManual ? 'Saving…' : 'Save URL'}
           </Button>
           {formMessage?.kind === 'saved' && (
-            <p className="text-sm text-green-700" role="status">
+            <p className="text-sm text-success" role="status">
               Saved to your library.
             </p>
           )}
           {formMessage?.kind === 'duplicate' && (
-            <p className="text-sm text-amber-800" role="status">
+            <p className="text-sm text-warning" role="status">
               Already in your library.
             </p>
           )}
@@ -742,7 +757,7 @@ export default function DashboardApp() {
       <aside
         aria-label="Library navigation"
         className={cn(
-          'hidden shrink-0 border-r border-border transition-[width] duration-200 lg:block',
+          'hidden shrink-0 border-r border-border bg-sidebar transition-[width] duration-200 lg:block',
           effectiveCollapsed ? 'w-[4.5rem]' : 'w-64',
         )}
       >
@@ -777,7 +792,7 @@ export default function DashboardApp() {
         {saveError && (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2 rounded-md bg-red-50 p-3 text-sm text-red-800"
+            className="mb-4 flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive"
           >
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="flex-1">{saveError}</span>
@@ -877,7 +892,7 @@ export default function DashboardApp() {
                 <li
                   key={item.id}
                   className={cn(
-                    'self-start rounded-lg border border-border p-3',
+                    'self-start rounded-lg border border-border bg-card p-3 text-card-foreground',
                     focusedItemId === item.id && 'ring-2 ring-ring',
                     bulkActive &&
                       selectedIdSet.has(item.id) &&
@@ -887,7 +902,7 @@ export default function DashboardApp() {
                   <div className="relative">
                     <ItemThumbnail item={item} />
                     {bulkActive && (
-                      <label className="absolute top-2 left-2 flex cursor-pointer items-center justify-center rounded bg-white/95 p-1.5 shadow">
+                      <label className="absolute top-2 left-2 flex cursor-pointer items-center justify-center rounded bg-background/95 p-1.5 shadow">
                         <input
                           type="checkbox"
                           className="size-4"
@@ -978,7 +993,7 @@ export default function DashboardApp() {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="pvl-drawer-enter fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-r border-border bg-background p-4 shadow-xl lg:hidden"
+            className="pvl-drawer-enter fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-r border-border bg-sidebar p-4 shadow-xl lg:hidden"
           >
             {sidebarContent(false, true)}
           </aside>
