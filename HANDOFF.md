@@ -1,11 +1,24 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 3.2.1 save-time confirmation)_
+_Last updated: 2026-12-29 (Phase 3.3 organize-dialog/tagging completion)_
 
 ## Current development phase
 
-**Phase 3.2.1 — Save-Time Content-Type Confirmation: complete, pending
+**Phase 3.3 — Organize Dialog and Unified Tagging: complete, pending
 review.** No later phase started.
+
+## Phase 3.3 implementation summary
+
+- Replaced inline card expansion with a reusable fixed, scrollable
+  `OrganizeDialog` / `OrganizePanel` receiving one selected item.
+- The dialog has item summary, tags, collections, series, season/episode
+  controls, close/Escape/outside-close behavior and full theme support.
+- Added reusable `TagEditor`: Enter/add, trim, remove pending chips,
+  case-insensitive pending duplicate detection, existing-tag reuse display,
+  suggested-tag toggle chips and manual-tag pending chips.
+- Popup and SaveTaggingBanner reuse `TagEditor`; confirmation applies selected
+  smart suggestions and pending manual tags together, with no unused tag
+  records on Skip and existing `assignTagByName/getOrCreateTag` semantics.
 
 ## Implementation summary
 
