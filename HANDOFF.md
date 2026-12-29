@@ -108,8 +108,9 @@ existing test files extended. Docs: `DEVELOPMENT_PLAN.md`,
   `feature/phase-1-foundation`, which remains unmerged to `main` pending
   user review of Phase 1/2).
 - Remote: `https://github.com/ejenprajapati/personal-video-library` (private)
-- Phase 2 implementation commit: recorded in the follow-up docs commit on
-  this branch (see `git log`); Phase 1 commits `8c19f93` + `2e8778f`.
+- Phase 2 implementation commit: `5337de0` — `feat: add organization,
+  smart tags, and duplicate detection` (34 files). Phase 1 commits
+  `8c19f93` + `2e8778f`.
 - Push status: this branch (including the follow-up HANDOFF commit) is
   pushed to `origin` immediately after this commit; the phase report
   records the verified `ls-remote` result. Remote `main` is not pushed to
