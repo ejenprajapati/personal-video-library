@@ -9,6 +9,21 @@ pending user review.** Phase 3 has **not** started and must not start
 without explicit authorization. Phases 1–2.1.1 remain complete and
 integrated on `main` (see Git below); Phase 2.2 branched from that main.
 
+### UI refinement (Phase 2.2 follow-up)
+
+- Video cards now use CSS-grid equal-row sizing (`auto-rows-fr`) plus
+  `h-full/flex-col`; every thumbnail has a fixed 16:9 wrapper and real
+  and fallback images share `h-full w-full` sizing; titles clamp to 2
+  lines and metadata/tags clamp before the `mt-auto` action row.
+- Theme appearance changed from a 3-button segmented control to a
+  compact native dropdown inside an expanded sidebar/drawer, with a
+  Sun/Moon/Monitor icon, full 3-option list (Light/Dark/System), visible
+  label, keyboard focus ring, and no overflow. The collapsed rail keeps
+  three icon-only theme buttons with active state/tooltips.
+- Collapsed rail spacing is adjusted with compact theme spacing, larger
+  nav-group separation (5/2 spacing), consistent 72px icon alignment,
+  and fixed-position rail tooltips to prevent sidebar clipping.
+
 ### Dark mode + README (Phase 2.2)
 
 - **Theme system:** semantic tokens in `src/index.css` (`@theme` light
@@ -148,8 +163,9 @@ preserved; no new dependencies were added.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **21 files, 102 tests passed** — all Phase 2.1/2.1.1 suites plus theme tests: resolution matrix (light/dark/system/absent), preference persistence, selector interaction, dashboard application (stored Light beats dark OS, Dark click applies + persists, System follows live OS changes), pre-paint bootstrap, popup applying the shared Dark preference |
+| `npm test` | ✅ **22 files, 104 tests passed** — all Phase 2.1/2.1.1 suites plus theme tests: resolution matrix (light/dark/system/absent), preference persistence, selector interaction, dashboard application (stored Light beats dark OS, Dark click applies + persists, System follows live OS changes), pre-paint bootstrap, popup applying the shared Dark preference |
 | `npm run build` | ✅ CRXJS + content IIFE builds succeed; compiled CSS verified: utilities emit `var(--color-*)` and `.dark` overrides are present |
+| Real browser UI-refinement pass (Edge CDP) | ✅ 1440px card row: 368×693.375 px cards equal height; 342×192.375 px thumbnails exact 16:9 (1.7778); dropdown fit 231px inside sidebar, 255px inside mobile drawer; no horizontal overflow. Collapsed rail and fixed tooltip were also implemented for focus/hover. |
 | Real browser theme pass (Edge CDP) | ✅ Headless Edge defaulted to a dark OS scheme → System rendered dark (`rgb(22,23,27)` bg / `rgb(232,234,237)` text, `color-scheme: dark`); Dark persisted across reload; Light restored `rgb(255,255,255)`/`rgb(17,24,39)` exactly |
 | Real browser (Edge/Chromium MV3 via CDP) | ✅ Manual YouTube save rendered `i.ytimg.com/vi/<id>/hqdefault.jpg`; bulk-select 1 → dialog Cancel left count=1 → confirm deleted (count=0) → reload showed empty state. Responsive pass: desktop aside 256px → collapse 72px → **still 72px after reload**; at 390px the desktop aside is `display:none`, drawer opened at 288px with scroll locked, outside-click and Escape both closed it (overflow restored), and `scrollWidth == innerWidth` (no horizontal overflow). Phase 2.1.1 shortcut: CDP-synthesized and OS-level SendKeys Alt+Shift+S attempts did **not** reach the browser accelerator in this environment (no tagging tab) — the command path is covered by the worker-listener tests above; the physical keypress remains a manual Chrome check |
 
@@ -214,7 +230,8 @@ unpacked via `chrome://extensions`).
 ## Git
 
 - **Current branch: `feature/phase-2.2-dark-mode-readme`** (from integrated
-  `main` at `4492d95`). Phase 2.2 commits: `f0e4ecc` dark themes + this
+  `main` at `4492d95`). Phase 2.2 commits: `f0e4ecc` dark themes,
+  `5596508` README/docs, `8aeea26` card/theme/rail refinements + this
   docs commit. (`main` itself holds everything through Phase 2.1.1 plus
   the integration docs commit `4492d95`.)
 - Feature branches (all retained, none deleted): `feature/phase-1-foundation`
