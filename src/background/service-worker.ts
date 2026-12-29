@@ -91,7 +91,7 @@ chrome.runtime.onMessage.addListener(
     }
 
     if (messageType === 'PVL_SAVE_ACTIVE_TAB') {
-      const { requestId, source } = message as Extract<
+      const { requestId, source, refresh } = message as Extract<
         WorkerRequest,
         { type: 'PVL_SAVE_ACTIVE_TAB' }
       >;
@@ -107,7 +107,7 @@ chrome.runtime.onMessage.addListener(
             message: 'No active tab is available to save.',
           };
         } else {
-          result = await saveActiveTab(tab.id, requestId, source);
+          result = await saveActiveTab(tab.id, requestId, source, refresh ?? false);
         }
         sendResponse(result);
       })();

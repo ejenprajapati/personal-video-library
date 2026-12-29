@@ -13,7 +13,7 @@
 |---|---|---|---|
 | 0 | Planning and Architecture | ✅ Complete — docs committed locally on `main` (`c4b5925`, not pushed directly; carried by the Phase 1 feature branch) | — (done) |
 | 1 | Foundation and Link Saving | ✅ Complete — see `HANDOFF.md` (manual Chrome-GUI load + popup activeTab check still recommended for the user) | User approved Phase 0; Q1 resolved (remote supplied) |
-| 2 | Organization, Smart Tags, Duplicate Detection | ☐ Not started | Phase 1 accepted |
+| 2 | Organization, Smart Tags, Duplicate Detection | ✅ Complete — see `HANDOFF.md` | Phase 1 accepted; user authorized Phase 2 on 2026-12-29 |
 | 3 | Library Dashboard, Search, and Filtering | ☐ Not started | Phase 2 accepted; Q2 (MiniSearch) approved |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ☐ Not started | Phase 4 accepted; Q10 clarified |
@@ -215,6 +215,15 @@ Standard verification commands established in Phase 1 and used at every gate:
   canonicalisation overreach could merge distinct content — mitigated by
   registry-only rules + negative tests; YouTube markup drift (extractor
   degrades to generic chain, documented limitation).
+- **Completion note (2026-12-29):** delivered as specified, including the
+  Dexie **v2 migration** that recomputes `normalisedUrl` with provider
+  canonicalisation (earliest item wins on collision; see
+  `DATABASE_SCHEMA.md` §9). Two defects were caught by verification and
+  fixed with regression tests: the preferences liveQuery querier must be
+  read-only (`queryPreferences`), and creating a collection no longer
+  auto-selects the empty collection. Edge/CDP pass covered organize,
+  suggestions, collection assignment, series attach, and YouTube duplicate
+  resolution.
 
 ## Phase 3 — Library Dashboard, Search, and Filtering
 

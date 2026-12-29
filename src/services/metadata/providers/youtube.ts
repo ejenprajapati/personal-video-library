@@ -6,6 +6,7 @@ export function isYouTubeHost(hostname: string): boolean {
   return (
     host === 'youtu.be' ||
     host === 'youtube.com' ||
+    host === 'youtube-nocookie.com' ||
     host.endsWith('.youtube.com') ||
     host.endsWith('.youtube-nocookie.com')
   );

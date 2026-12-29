@@ -41,3 +41,36 @@ describe('normaliseUrl (Phase 1 generic steps)', () => {
     );
   });
 });
+
+describe('normaliseUrl YouTube provider canonicalisation (Phase 2)', () => {
+  const CANONICAL = 'https://youtube.com/watch?v=abc123_-X';
+
+  it('collapses watch/shorts/live/youtu.be forms of one video ID', () => {
+    for (const url of [
+      'https://www.youtube.com/watch?v=abc123_-X',
+      'https://m.youtube.com/watch?v=abc123_-X&feature=share',
+      'https://www.youtube.com/shorts/abc123_-X',
+      'https://www.youtube.com/live/abc123_-X?si=live-share',
+      'https://youtu.be/abc123_-X?si=share-token&t=42',
+    ]) {
+      expect(normaliseUrl(url)).toBe(CANONICAL);
+    }
+  });
+
+  it('drops YouTube si/t only on YouTube hosts (si preserved elsewhere)', () => {
+    expect(normaliseUrl('https://example.com/watch?si=keepme&v=1')).toContain('si=keepme');
+    expect(normaliseUrl('https://vimeo.com/123?si=keepme')).toContain('si=keepme');
+  });
+
+  it('never merges different YouTube video IDs', () => {
+    expect(normaliseUrl('https://youtu.be/aaa111')).not.toBe(
+      normaliseUrl('https://www.youtube.com/watch?v=bbb222'),
+    );
+  });
+
+  it('leaves non-video YouTube URLs to generic normalisation', () => {
+    expect(normaliseUrl('https://www.youtube.com/playlist?list=PL1&utm_source=x')).toBe(
+      'https://youtube.com/playlist?list=PL1',
+    );
+  });
+});

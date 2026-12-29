@@ -443,6 +443,12 @@ the sole restore format (Phase 4 prompt).
   with backfilled values. With v1 designed complete, the first real migration
   may not occur until post-v1 — the *mechanism* and test pattern are Phase 1
   deliverables, exercised with a synthetic bump only if a real need appears.
+- **Implemented (Phase 2):** DB schema **v2** keeps the §4.9 tables/fields
+  identical and its upgrade recomputes every `items.normalisedUrl` with the
+  provider-aware normaliser (YouTube watch/shorts/live/youtu.be equivalence).
+  On collision the earliest `createdAt` item wins; later duplicates and their
+  join rows are removed in the same migration. Covered by
+  `src/db/database.test.ts` (seeded-v1 → v2 fixture).
 - Downgrade safety: an older build opening a newer DB gets Dexie's
   `VersionError`; the dashboard catches open failures and shows an
   "update the extension" message instead of a crash loop (verified Phase 5).

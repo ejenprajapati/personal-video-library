@@ -107,4 +107,8 @@ export interface ExtractedMetadata {
   creator?: string;
   durationSeconds?: number;
   contentTypeHint?: ContentType;
+  /** Raw structured-data @type of the best JSON-LD candidate (classifier input). */
+  structuredType?: string;
+  /** Raw og:type value (classifier input). */
+  ogType?: string;
 }

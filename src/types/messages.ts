@@ -12,6 +12,9 @@ export interface SaveActiveTabRequest {
   type: 'PVL_SAVE_ACTIVE_TAB';
   requestId: string;
   source: SaveSource;
+  /** Explicit user-requested metadata refresh on duplicate (FR-11):
+   * updates extraction fields only, preserving user-owned data. */
+  refresh?: boolean;
 }
 
 export interface SaveLinkRequest {

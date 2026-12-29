@@ -1,11 +1,40 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ExternalLink, Trash2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ExternalLink,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { useAllItems } from '../hooks/useItems';
+import OrganizePanel from './OrganizePanel';
+import {
+  useAllItems,
+  useCollectionAssignments,
+  useCollectionsWithCounts,
+  useSeriesEpisodes,
+  useSeriesList,
+  useTagAssignments,
+} from '../hooks/useItems';
+import {
+  createCollection,
+  deleteCollection,
+  renameCollection,
+} from '../db/services/collections';
 import { deleteItem, saveManualUrl } from '../db/services/items';
+import { createSeries, deleteSeries } from '../db/services/series';
+import { computeSeriesProgress } from '../services/series/progress';
 import { parseHttpUrl } from '../utils/url';
 import { cn } from '../utils/cn';
+
+type Selection =
+  | { kind: 'all' }
+  | { kind: 'source'; key: string }
+  | { kind: 'collection'; id: string }
+  | { kind: 'series'; id: string };
 
 type FormMessage =
   | { kind: 'saved' | 'duplicate'; itemId: string }
@@ -17,17 +46,36 @@ function initialParam(name: string): string | null {
 
 export default function DashboardApp() {
   const items = useAllItems();
-  const [selectedSource, setSelectedSource] = useState<string>('all');
+  const collections = useCollectionsWithCounts();
+  const seriesList = useSeriesList();
+  const tagAssignments = useTagAssignments();
+  const collectionAssignments = useCollectionAssignments();
+
+  const [selection, setSelection] = useState<Selection>({ kind: 'all' });
+  const selectedSeriesId = selection.kind === 'series' ? selection.id : null;
+  const seriesEpisodes = useSeriesEpisodes(selectedSeriesId);
+  const selectedSeries =
+    seriesList?.find((series) => series.id === selectedSeriesId) ?? null;
+
   const [focusedItemId, setFocusedItemId] = useState<string | null>(() =>
     initialParam('itemId'),
   );
   const [saveError, setSaveError] = useState<string | null>(() =>
     initialParam('saveError'),
   );
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [manualUrl, setManualUrl] = useState('');
   const [manualTitle, setManualTitle] = useState('');
   const [formMessage, setFormMessage] = useState<FormMessage | null>(null);
   const [savingManual, setSavingManual] = useState(false);
+  const [sidebarMessage, setSidebarMessage] = useState<string | null>(null);
+
+  const [creatingCollection, setCreatingCollection] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState('');
+  const [renamingCollectionId, setRenamingCollectionId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [creatingSeries, setCreatingSeries] = useState(false);
+  const [newSeriesName, setNewSeriesName] = useState('');
 
   // Focus/error deep links are consumed once, then cleaned from the URL.
   useEffect(() => {
@@ -51,27 +99,79 @@ export default function DashboardApp() {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [items]);
 
-  const visibleItems = useMemo(
-    () =>
-      (items ?? []).filter(
-        (item) => selectedSource === 'all' || item.sourceKey === selectedSource,
-      ),
-    [items, selectedSource],
+  const tagsByItem = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const assignment of tagAssignments ?? []) {
+      const list = map.get(assignment.itemId) ?? [];
+      list.push(assignment.tag.name);
+      map.set(assignment.itemId, list);
+    }
+    return map;
+  }, [tagAssignments]);
+
+  const collectionsByItem = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const assignment of collectionAssignments ?? []) {
+      const list = map.get(assignment.itemId) ?? [];
+      list.push(assignment.collection.name);
+      map.set(assignment.itemId, list);
+    }
+    return map;
+  }, [collectionAssignments]);
+
+  const collectionItemIds = useMemo(() => {
+    const set = new Set<string>();
+    if (selection.kind === 'collection') {
+      for (const assignment of collectionAssignments ?? []) {
+        if (assignment.collection.id === selection.id) set.add(assignment.itemId);
+      }
+    }
+    return set;
+  }, [collectionAssignments, selection]);
+
+  const visibleItems = useMemo(() => {
+    if (selection.kind === 'series') return seriesEpisodes ?? [];
+    const all = items ?? [];
+    if (selection.kind === 'source') {
+      return all.filter((item) => item.sourceKey === selection.key);
+    }
+    if (selection.kind === 'collection') {
+      return all.filter((item) => collectionItemIds.has(item.id));
+    }
+    return all;
+  }, [items, selection, collectionItemIds, seriesEpisodes]);
+
+  const isLoading =
+    items === undefined ||
+    (selection.kind === 'series' && seriesEpisodes === undefined);
+
+  const heading = useMemo(() => {
+    if (selection.kind === 'source') {
+      return sources.find((s) => s.key === selection.key)?.name ?? 'Saved';
+    }
+    if (selection.kind === 'collection') {
+      return (
+        collections?.find((c) => c.id === selection.id)?.name ?? 'Collection'
+      );
+    }
+    if (selection.kind === 'series') return selectedSeries?.title ?? 'Series';
+    return 'All Saved';
+  }, [selection, sources, collections, selectedSeries]);
+
+  const progress = useMemo(
+    () => (selection.kind === 'series' ? computeSeriesProgress(visibleItems) : null),
+    [selection, visibleItems],
   );
 
   const handleManualSave = async (event: React.FormEvent) => {
     event.preventDefault();
     setFormMessage(null);
     if (!parseHttpUrl(manualUrl)) {
-      setFormMessage({
-        kind: 'error',
-        message: 'Please enter a valid http/https URL.',
-      });
+      setFormMessage({ kind: 'error', message: 'Please enter a valid http/https URL.' });
       return;
     }
     setSavingManual(true);
     try {
-      // Permission-independent by design: no extraction, fetch, or prompt.
       const result = await saveManualUrl({
         url: manualUrl,
         title: manualTitle || undefined,
@@ -95,39 +195,278 @@ export default function DashboardApp() {
     await deleteItem(id).catch(() => undefined);
   };
 
+  const sidebarRun = async (action: () => Promise<void>) => {
+    setSidebarMessage(null);
+    try {
+      await action();
+    } catch (error) {
+      setSidebarMessage(error instanceof Error ? error.message : 'Operation failed.');
+    }
+  };
+
+  const handleCreateCollection = (event: React.FormEvent) => {
+    event.preventDefault();
+    void sidebarRun(async () => {
+      await createCollection(newCollectionName);
+      setNewCollectionName('');
+      setCreatingCollection(false);
+      // Deliberately stay on the current view: auto-selecting the new
+      // (empty) collection would hide the item being organized.
+    });
+  };
+
+  const handleCreateSeries = (event: React.FormEvent) => {
+    event.preventDefault();
+    void sidebarRun(async () => {
+      const created = await createSeries({ title: newSeriesName });
+      setNewSeriesName('');
+      setCreatingSeries(false);
+      setSelection({ kind: 'series', id: created.id });
+    });
+  };
+
+  const navButtonClass = (active: boolean) =>
+    cn(
+      'flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm hover:bg-accent',
+      active && 'bg-accent font-medium',
+    );
+
   return (
     <div className="flex min-h-screen">
-      <aside className="w-64 shrink-0 border-r border-border p-4">
+      <aside className="w-64 shrink-0 overflow-y-auto border-r border-border p-4">
         <h1 className="text-lg font-semibold">Personal Video Library</h1>
-        <nav aria-label="Library" className="mt-6 space-y-1">
-          <button
-            type="button"
-            onClick={() => setSelectedSource('all')}
-            aria-current={selectedSource === 'all' ? 'page' : undefined}
-            className={cn(
-              'flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm hover:bg-accent',
-              selectedSource === 'all' && 'bg-accent font-medium',
-            )}
-          >
-            All Saved
-            <span className="text-xs text-muted-foreground">{items?.length ?? 0}</span>
-          </button>
-          {sources.map((source) => (
+
+        <nav aria-label="Library" className="mt-6 space-y-4">
+          <div>
             <button
-              key={source.key}
               type="button"
-              onClick={() => setSelectedSource(source.key)}
-              aria-current={selectedSource === source.key ? 'page' : undefined}
-              className={cn(
-                'flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm hover:bg-accent',
-                selectedSource === source.key && 'bg-accent font-medium',
-              )}
+              onClick={() => setSelection({ kind: 'all' })}
+              aria-current={selection.kind === 'all' ? 'page' : undefined}
+              className={navButtonClass(selection.kind === 'all')}
             >
-              {source.name}
-              <span className="text-xs text-muted-foreground">{source.count}</span>
+              All Saved
+              <span className="text-xs text-muted-foreground">{items?.length ?? 0}</span>
             </button>
-          ))}
+          </div>
+
+          <div>
+            <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              Sources
+            </h2>
+            {sources.map((source) => (
+              <button
+                key={source.key}
+                type="button"
+                onClick={() => setSelection({ kind: 'source', key: source.key })}
+                aria-current={
+                  selection.kind === 'source' && selection.key === source.key
+                    ? 'page'
+                    : undefined
+                }
+                className={navButtonClass(
+                  selection.kind === 'source' && selection.key === source.key,
+                )}
+              >
+                {source.name}
+                <span className="text-xs text-muted-foreground">{source.count}</span>
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between px-3 pb-1">
+              <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Collections
+              </h2>
+              <button
+                type="button"
+                aria-label="Create collection"
+                onClick={() => setCreatingCollection((value) => !value)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
+            </div>
+            {creatingCollection && (
+              <form onSubmit={handleCreateCollection} className="flex gap-1 px-3 pb-2">
+                <Input
+                  value={newCollectionName}
+                  onChange={(event) => setNewCollectionName(event.target.value)}
+                  placeholder="Collection name"
+                  aria-label="Collection name"
+                  autoFocus
+                />
+                <Button type="submit" size="sm">
+                  Add
+                </Button>
+              </form>
+            )}
+            {(collections ?? []).map((collection) => (
+              <div key={collection.id} className="group flex items-center">
+                {renamingCollectionId === collection.id ? (
+                  <form
+                    className="flex flex-1 gap-1 px-1"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void sidebarRun(async () => {
+                        await renameCollection(collection.id, renameValue);
+                        setRenamingCollectionId(null);
+                      });
+                    }}
+                  >
+                    <Input
+                      value={renameValue}
+                      onChange={(event) => setRenameValue(event.target.value)}
+                      aria-label="Rename collection"
+                      autoFocus
+                    />
+                    <Button type="submit" size="sm">
+                      Save
+                    </Button>
+                  </form>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelection({ kind: 'collection', id: collection.id })
+                      }
+                      aria-current={
+                        selection.kind === 'collection' && selection.id === collection.id
+                          ? 'page'
+                          : undefined
+                      }
+                      className={cn(
+                        navButtonClass(
+                          selection.kind === 'collection' && selection.id === collection.id,
+                        ),
+                        'flex-1',
+                      )}
+                    >
+                      {collection.name}
+                      <span className="text-xs text-muted-foreground">
+                        {collection.itemCount}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Rename ${collection.name}`}
+                      className="px-1 text-muted-foreground hover:text-foreground"
+                      onClick={() => {
+                        setRenamingCollectionId(collection.id);
+                        setRenameValue(collection.name);
+                      }}
+                    >
+                      <Pencil className="size-3.5" aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete collection ${collection.name}`}
+                      className="px-1 text-muted-foreground hover:text-destructive"
+                      onClick={() =>
+                        void sidebarRun(async () => {
+                          if (
+                            !globalThis.confirm(
+                              `Delete collection "${collection.name}"? Saved items are kept.`,
+                            )
+                          ) {
+                            return;
+                          }
+                          await deleteCollection(collection.id);
+                          if (
+                            selection.kind === 'collection' &&
+                            selection.id === collection.id
+                          ) {
+                            setSelection({ kind: 'all' });
+                          }
+                        })
+                      }
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between px-3 pb-1">
+              <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Series
+              </h2>
+              <button
+                type="button"
+                aria-label="Create series"
+                onClick={() => setCreatingSeries((value) => !value)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
+            </div>
+            {creatingSeries && (
+              <form onSubmit={handleCreateSeries} className="flex gap-1 px-3 pb-2">
+                <Input
+                  value={newSeriesName}
+                  onChange={(event) => setNewSeriesName(event.target.value)}
+                  placeholder="Series title"
+                  aria-label="Series title"
+                  autoFocus
+                />
+                <Button type="submit" size="sm">
+                  Add
+                </Button>
+              </form>
+            )}
+            {(seriesList ?? []).map((series) => (
+              <div key={series.id} className="flex items-center">
+                <button
+                  type="button"
+                  onClick={() => setSelection({ kind: 'series', id: series.id })}
+                  aria-current={
+                    selection.kind === 'series' && selection.id === series.id
+                      ? 'page'
+                      : undefined
+                  }
+                  className={cn(
+                    navButtonClass(selection.kind === 'series' && selection.id === series.id),
+                    'flex-1',
+                  )}
+                >
+                  {series.title}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete series ${series.title}`}
+                  className="px-1 text-muted-foreground hover:text-destructive"
+                  onClick={() =>
+                    void sidebarRun(async () => {
+                      if (
+                        !globalThis.confirm(
+                          `Delete series "${series.title}"? Episodes stay in your library as standalone items.`,
+                        )
+                      ) {
+                        return;
+                      }
+                      await deleteSeries(series.id);
+                      if (selection.kind === 'series' && selection.id === series.id) {
+                        setSelection({ kind: 'all' });
+                      }
+                    })
+                  }
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                </button>
+              </div>
+            ))}
+          </div>
         </nav>
+
+        {sidebarMessage && (
+          <p className="mt-3 px-3 text-sm text-destructive" role="alert">
+            {sidebarMessage}
+          </p>
+        )}
 
         <form onSubmit={handleManualSave} className="mt-8 space-y-2">
           <h2 className="text-sm font-medium">Add by URL</h2>
@@ -148,7 +487,9 @@ export default function DashboardApp() {
             {savingManual ? 'Saving…' : 'Save URL'}
           </Button>
           {formMessage?.kind === 'saved' && (
-            <p className="text-sm text-green-700" role="status">Saved to your library.</p>
+            <p className="text-sm text-green-700" role="status">
+              Saved to your library.
+            </p>
           )}
           {formMessage?.kind === 'duplicate' && (
             <p className="text-sm text-amber-800" role="status">
@@ -181,17 +522,20 @@ export default function DashboardApp() {
           </div>
         )}
 
-        <h2 className="text-xl font-semibold">
-          {selectedSource === 'all'
-            ? 'All Saved'
-            : (sources.find((s) => s.key === selectedSource)?.name ?? 'Saved')}
-        </h2>
+        <h2 className="text-xl font-semibold">{heading}</h2>
+        {progress && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {progress.completed}/{progress.total} completed
+            {progress.watching > 0 ? ` · ${progress.watching} watching` : ''}
+            {progress.skipped > 0 ? ` · ${progress.skipped} skipped` : ''}
+          </p>
+        )}
 
-        {items === undefined ? (
+        {isLoading ? (
           <p className="mt-6 text-sm text-muted-foreground">Loading your library…</p>
         ) : visibleItems.length === 0 ? (
           <div className="mt-10 rounded-lg border border-dashed border-border p-10 text-center">
-            <p className="font-medium">No saved videos yet</p>
+            <p className="font-medium">Nothing here yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
               Open a video page and use the extension popup, the keyboard
               shortcut (Alt+Shift+S), or the right-click menu — or paste a URL
@@ -200,51 +544,94 @@ export default function DashboardApp() {
           </div>
         ) : (
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {visibleItems.map((item) => (
-              <li
-                key={item.id}
-                className={cn(
-                  'rounded-lg border border-border p-3',
-                  focusedItemId === item.id && 'ring-2 ring-ring',
-                )}
-              >
-                {item.thumbnailUrl ? (
-                  <img
-                    src={item.thumbnailUrl}
-                    alt=""
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="aspect-video w-full rounded-md object-cover"
-                  />
-                ) : (
-                  <div className="flex aspect-video w-full items-center justify-center rounded-md bg-muted text-lg font-semibold">
-                    {item.sourceName.charAt(0)}
-                  </div>
-                )}
-                <h3 className="mt-3 line-clamp-2 text-sm font-medium">{item.title}</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {item.sourceName} · {item.contentType} ·{' '}
-                  {new Date(item.createdAt).toLocaleDateString()}
-                </p>
-                <div className="mt-3 flex items-center gap-2">
-                  {parseHttpUrl(item.originalUrl) && (
-                    <Button asChild size="sm" variant="outline">
-                      <a href={item.originalUrl} target="_blank" rel="noreferrer">
-                        <ExternalLink aria-hidden /> Open
-                      </a>
-                    </Button>
+            {visibleItems.map((item) => {
+              const itemTags = tagsByItem.get(item.id) ?? [];
+              const itemCollections = collectionsByItem.get(item.id) ?? [];
+              const itemSeries = item.seriesId
+                ? seriesList?.find((series) => series.id === item.seriesId)
+                : undefined;
+              return (
+                <li
+                  key={item.id}
+                  className={cn(
+                    'self-start rounded-lg border border-border p-3',
+                    focusedItemId === item.id && 'ring-2 ring-ring',
                   )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void handleDelete(item.id, item.title)}
-                    aria-label={`Delete ${item.title}`}
-                  >
-                    <Trash2 aria-hidden /> Delete
-                  </Button>
-                </div>
-              </li>
-            ))}
+                >
+                  {item.thumbnailUrl ? (
+                    <img
+                      src={item.thumbnailUrl}
+                      alt=""
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="aspect-video w-full rounded-md object-cover"
+                    />
+                  ) : (
+                    <div className="flex aspect-video w-full items-center justify-center rounded-md bg-muted text-lg font-semibold">
+                      {item.sourceName.charAt(0)}
+                    </div>
+                  )}
+                  <h3 className="mt-3 line-clamp-2 text-sm font-medium">{item.title}</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {item.sourceName} · {item.contentType} ·{' '}
+                    {new Date(item.createdAt).toLocaleDateString()}
+                    {itemSeries
+                      ? ` · ${itemSeries.title}${
+                          item.seasonNumber !== undefined
+                            ? ` S${item.seasonNumber}`
+                            : ''
+                        }${
+                          item.episodeNumber !== undefined
+                            ? `E${item.episodeNumber}`
+                            : ''
+                        }`
+                      : ''}
+                  </p>
+                  {(itemTags.length > 0 || itemCollections.length > 0) && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {itemTags.slice(0, 4).join(' · ')}
+                      {itemCollections.length > 0
+                        ? `${itemTags.length > 0 ? ' — ' : ''}in ${itemCollections
+                            .slice(0, 2)
+                            .join(', ')}`
+                        : ''}
+                    </p>
+                  )}
+                  <div className="mt-3 flex items-center gap-2">
+                    {parseHttpUrl(item.originalUrl) && (
+                      <Button asChild size="sm" variant="outline">
+                        <a href={item.originalUrl} target="_blank" rel="noreferrer">
+                          <ExternalLink aria-hidden /> Open
+                        </a>
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant={expandedItemId === item.id ? 'secondary' : 'ghost'}
+                      aria-expanded={expandedItemId === item.id}
+                      onClick={() =>
+                        setExpandedItemId((current) =>
+                          current === item.id ? null : item.id,
+                        )
+                      }
+                    >
+                      <SlidersHorizontal aria-hidden /> Organize
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void handleDelete(item.id, item.title)}
+                      aria-label={`Delete ${item.title}`}
+                    >
+                      <Trash2 aria-hidden /> Delete
+                    </Button>
+                  </div>
+                  {expandedItemId === item.id && (
+                    <OrganizePanel key={item.id} item={item} />
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </main>

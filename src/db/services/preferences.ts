@@ -31,6 +31,20 @@ export async function getPreferences(
   return prefs;
 }
 
+/**
+ * Read-only preferences query for useLiveQuery queriers: Dexie liveQuery
+ * forbids readwrite transactions, so get-or-create must NOT be used there.
+ * Returns in-memory defaults (never written) when the row is absent; the
+ * singleton row is normally created by the worker's onInstalled handler
+ * via getPreferences().
+ */
+export async function queryPreferences(
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<UserPreferences> {
+  const existing = await database.preferences.get(PREFERENCES_ID);
+  return existing ?? defaultPreferences(0);
+}
+
 export interface PreferencesPatch {
   viewMode?: ViewMode;
   defaultSort?: SortOrder;

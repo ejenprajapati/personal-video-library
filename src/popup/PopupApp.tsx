@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertTriangle,
   BookmarkPlus,
@@ -6,13 +7,19 @@ import {
   ExternalLink,
   Library,
   Loader2,
+  Plus,
+  RefreshCw,
   RotateCcw,
   Search,
+  X,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import { useRecentItems } from '../hooks/useItems';
+import { useItem, usePreferences, useRecentItems } from '../hooks/useItems';
 import { useSaveRequest } from '../hooks/useSaveRequest';
+import { tagsForItem, assignTagByName } from '../db/services/tags';
 import { findByUrl } from '../services/duplicates/find';
+import { suggestTags } from '../services/tags/suggestTags';
+import { normaliseNameKey } from '../utils/text';
 import { parseHttpUrl } from '../utils/url';
 
 interface CurrentTab {
@@ -36,6 +43,38 @@ export default function PopupApp() {
   const [checkMessage, setCheckMessage] = useState<string | null>(null);
   const { state, run } = useSaveRequest();
   const recent = useRecentItems(5);
+  const preferences = usePreferences();
+  const [dismissedState, setDismissedState] = useState<{
+    itemId: string | null;
+    names: string[];
+  }>({ itemId: null, names: [] });
+
+  const savedItemId =
+    state.phase === 'saved' || state.phase === 'duplicate' ? state.itemId : null;
+  const savedItem = useItem(savedItemId);
+  const assignedTags = useLiveQuery(
+    async () => (savedItemId ? tagsForItem(savedItemId) : undefined),
+    [savedItemId],
+  );
+
+  const dismissedSuggestions = useMemo(
+    () => (dismissedState.itemId === savedItemId ? dismissedState.names : []),
+    [dismissedState, savedItemId],
+  );
+
+  const suggestions = useMemo(() => {
+    if (!savedItem || !assignedTags || preferences?.smartTagsEnabled === false) {
+      return [];
+    }
+    return suggestTags({
+      title: savedItem.title,
+      description: savedItem.description,
+      creator: savedItem.creator,
+      sourceName: savedItem.sourceName,
+      contentType: savedItem.contentType,
+      existingTagNames: assignedTags.map((tag) => tag.name),
+    }).filter((tag) => !dismissedSuggestions.includes(normaliseNameKey(tag)));
+  }, [savedItem, assignedTags, preferences, dismissedSuggestions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,17 +101,31 @@ export default function PopupApp() {
   const parsedUrl = currentTab ? parseHttpUrl(currentTab.url) : null;
   const canSave = parsedUrl !== null && state.phase !== 'pending';
 
-  const handleSave = useCallback(() => {
-    setFoundItemId(null);
-    setCheckMessage(null);
-    void run((requestId) =>
-      chrome.runtime.sendMessage({
-        type: 'PVL_SAVE_ACTIVE_TAB',
-        requestId,
-        source: 'popup',
-      }) as Promise<unknown>,
-    );
-  }, [run]);
+  const handleSave = useCallback(
+    (refresh = false) => {
+      setFoundItemId(null);
+      setCheckMessage(null);
+      void run((requestId) =>
+        chrome.runtime.sendMessage({
+          type: 'PVL_SAVE_ACTIVE_TAB',
+          requestId,
+          source: 'popup',
+          refresh,
+        }) as Promise<unknown>,
+      );
+    },
+    [run],
+  );
+
+  const handleAcceptSuggestion = useCallback(
+    (tag: string) => {
+      if (!savedItem) return;
+      void assignTagByName(savedItem.id, tag, 'suggested').catch(
+        () => undefined,
+      );
+    },
+    [savedItem],
+  );
 
   const handleCheckLibrary = useCallback(async () => {
     if (!currentTab) return;
@@ -113,7 +166,7 @@ export default function PopupApp() {
       </section>
 
       <div className="space-y-2">
-        <Button className="w-full" disabled={!canSave} onClick={handleSave}>
+        <Button className="w-full" disabled={!canSave} onClick={() => handleSave()}>
           {state.phase === 'pending' ? (
             <Loader2 className="animate-spin" aria-hidden />
           ) : (
@@ -146,7 +199,55 @@ export default function PopupApp() {
             >
               Open existing item
             </button>
+            <button
+              type="button"
+              className="font-medium underline"
+              onClick={() => handleSave(true)}
+            >
+              <RefreshCw className="mr-1 inline size-3.5" aria-hidden />
+              Refresh info
+            </button>
           </p>
+        )}
+        {savedItemId && suggestions.length > 0 && (
+          <div className="space-y-1" aria-label="Suggested tags">
+            <p className="text-xs font-medium text-muted-foreground">
+              Suggested tags
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {suggestions.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pl-2 pr-1 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleAcceptSuggestion(tag)}
+                    aria-label={`Accept tag ${tag}`}
+                    className="inline-flex items-center gap-0.5 font-medium"
+                  >
+                    <Plus className="size-3" aria-hidden />
+                    {tag}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Dismiss suggestion ${tag}`}
+                    onClick={() =>
+                      setDismissedState((current) => ({
+                        itemId: savedItemId,
+                        names: [
+                          ...(current.itemId === savedItemId ? current.names : []),
+                          normaliseNameKey(tag),
+                        ],
+                      }))
+                    }
+                  >
+                    <X className="size-3" aria-hidden />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
         )}
         {state.phase === 'failed' && (
           <p className="flex items-center gap-2 text-sm text-destructive" role="alert">
@@ -173,7 +274,7 @@ export default function PopupApp() {
                 <Button type="button" size="sm" variant="outline" onClick={() => void handleCheckLibrary()}>
                   <Search aria-hidden /> Check library
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={handleSave}>
+                <Button type="button" size="sm" variant="outline" onClick={() => handleSave()}>
                   <RotateCcw aria-hidden /> Retry save
                 </Button>
               </div>

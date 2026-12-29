@@ -6,6 +6,7 @@ import {
   itemsBySource,
   listAllItems,
   recentItems,
+  refreshItemMetadata,
   saveItem,
   saveManualUrl,
   updateItem,
@@ -151,6 +152,43 @@ describe('retrieval, update, delete', () => {
     expect(await testDb.itemTags.count()).toBe(0);
     expect(await testDb.itemCollections.count()).toBe(0);
     expect(await testDb.tags.count()).toBe(1);
+  });
+});
+
+describe('refreshItemMetadata (explicit duplicate refresh)', () => {
+  it('updates extraction fields only and preserves user-owned data', async () => {
+    const saved = await saveItem(
+      {
+        originalUrl: 'https://example.com/watch?v=1',
+        title: 'Scraped Title',
+        description: 'Old description',
+        notes: 'my personal note',
+        watchStatus: 'watching',
+        fromPage: true,
+      },
+      testDb,
+    );
+    const refreshed = await refreshItemMetadata(
+      saved.itemId,
+      {
+        title: 'Better Scraped Title',
+        thumbnailUrl: 'https://img.example.com/new.jpg',
+        creator: 'New Creator',
+        durationSeconds: 61,
+        contentTypeHint: 'movie',
+      },
+      testDb,
+    );
+    expect(refreshed.title).toBe('Better Scraped Title');
+    expect(refreshed.thumbnailUrl).toBe('https://img.example.com/new.jpg');
+    expect(refreshed.creator).toBe('New Creator');
+    expect(refreshed.durationSeconds).toBe(61);
+    expect(refreshed.contentType).toBe('movie');
+    // User-owned data preserved:
+    expect(refreshed.notes).toBe('my personal note');
+    expect(refreshed.watchStatus).toBe('watching');
+    expect(refreshed.originalUrl).toBe('https://example.com/watch?v=1');
+    expect(refreshed.description).toBe('Old description');
   });
 });
 

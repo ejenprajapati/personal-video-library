@@ -1,4 +1,4 @@
-import { saveItem } from '../db/services/items';
+import { refreshItemMetadata, saveItem } from '../db/services/items';
 import { findByUrl } from '../services/duplicates/find';
 import type { ExtractedMetadata } from '../types/entities';
 import type { MetadataMessage, SaveResult, SaveSource } from '../types/messages';
@@ -91,9 +91,22 @@ function errorResult(requestId: string, message: string): SaveResult {
 async function persist(
   requestId: string,
   input: Parameters<typeof saveItem>[0],
+  refresh = false,
 ): Promise<SaveResult> {
   try {
     const result = await saveItem(input);
+    if (result.status === 'duplicate' && refresh) {
+      // Explicit user refresh: extraction fields only, user data preserved.
+      await refreshItemMetadata(result.itemId, {
+        title: input.title,
+        description: input.description,
+        thumbnailUrl: input.thumbnailUrl,
+        creator: input.creator,
+        durationSeconds: input.durationSeconds,
+        contentTypeHint: input.contentTypeHint,
+      });
+      return { status: 'saved', requestId, itemId: result.itemId };
+    }
     return { status: result.status, requestId, itemId: result.itemId };
   } catch (error) {
     const message =
@@ -109,6 +122,7 @@ export async function saveActiveTab(
   tabId: number,
   requestId: string,
   source: SaveSource,
+  refresh = false,
 ): Promise<SaveResult> {
   void source;
   let tab: chrome.tabs.Tab | undefined;
@@ -136,7 +150,7 @@ export async function saveActiveTab(
     durationSeconds: metadata.durationSeconds,
     contentTypeHint: metadata.contentTypeHint,
     fromPage: true,
-  });
+  }, refresh);
 }
 
 /**

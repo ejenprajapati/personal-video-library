@@ -2,6 +2,7 @@ import type { ContentType, ExtractedMetadata } from '../../types/entities';
 import { cleanText } from '../../utils/text';
 import { parseHttpUrl } from '../../utils/url';
 import { youtubeMetadata } from './providers/youtube';
+import { classifyContentType } from './classify';
 
 /**
  * Pure metadata extraction over a Document (ARCHITECTURE §6, SPEC §8).
@@ -121,6 +122,7 @@ function extractGeneric(doc: Document): ExtractedMetadata {
     .map((record) => ({ record, score: jsonLdTypeScore(record) }))
     .sort((a, b) => b.score - a.score);
   for (const { record } of candidates) {
+    out.structuredType ??= asText(record['@type']);
     out.title ??= asText(record['name']) ?? asText(record['title']);
     out.description ??= asText(record['description']);
     const thumb = asUrlText(record['thumbnailUrl']) ?? asUrlText(record['thumbnail']);
@@ -162,8 +164,9 @@ function extractGeneric(doc: Document): ExtractedMetadata {
     }
   }
 
-  if (!out.contentTypeHint) {
-    const ogType = metaContent(doc, ['meta[property="og:type"]'])?.toLowerCase();
+  const ogType = metaContent(doc, ['meta[property="og:type"]'])?.toLowerCase();
+  if (ogType) out.ogType = ogType;
+  if (!out.contentTypeHint && ogType) {
     if (ogType === 'video.movie') out.contentTypeHint = 'movie';
     else if (ogType === 'video.episode' || ogType === 'video.other') {
       out.contentTypeHint = 'video';
@@ -193,7 +196,19 @@ export function extractMetadata(doc: Document, urlString: string): ExtractedMeta
     merged.thumbnailUrl ??= provider.thumbnailUrl;
     merged.creator ??= provider.creator;
     merged.durationSeconds ??= provider.durationSeconds;
-    merged.contentTypeHint ??= provider.contentTypeHint;
+    merged.structuredType ??= provider.structuredType;
+    merged.ogType ??= provider.ogType;
+    // Final classification precedence (ARCH §6.2): structured @type → OG
+    // type → provider/extractor hint → YouTube URL pattern → default.
+    merged.contentTypeHint = classifyContentType({
+      url,
+      structuredType: merged.structuredType,
+      ogType: merged.ogType,
+      contentTypeHint: provider.contentTypeHint ?? generic.contentTypeHint,
+      hasMediaSignals: Boolean(
+        generic.durationSeconds || generic.thumbnailUrl || generic.title,
+      ),
+    });
     return merged;
   } catch {
     // Extraction must never throw into the save pipeline.

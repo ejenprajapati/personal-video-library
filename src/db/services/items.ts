@@ -216,6 +216,46 @@ export async function updateItem(
   return updated;
 }
 
+export interface RefreshMetadataInput {
+  title?: string;
+  description?: string;
+  thumbnailUrl?: string;
+  creator?: string;
+  durationSeconds?: number;
+  contentTypeHint?: ContentType;
+}
+
+/**
+ * Explicit metadata refresh (SPEC FR-11): updates ONLY extraction-sourced
+ * fields from a freshly extracted page. User-owned data — tags,
+ * collections, notes, watch status, archived flag, series membership,
+ * original URL, timestamps — is preserved untouched.
+ */
+export async function refreshItemMetadata(
+  id: string,
+  metadata: RefreshMetadataInput,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem> {
+  let updated: SavedItem | undefined;
+  await database.transaction('rw', database.items, async () => {
+    const existing = await database.items.get(id);
+    if (!existing) throw new Error('Saved item not found.');
+    updated = {
+      ...existing,
+      title: cleanText(metadata.title) ?? existing.title,
+      description: cleanText(metadata.description) ?? existing.description,
+      thumbnailUrl: sanitiseThumbnail(metadata.thumbnailUrl) ?? existing.thumbnailUrl,
+      creator: cleanText(metadata.creator) ?? existing.creator,
+      durationSeconds: sanitiseDuration(metadata.durationSeconds) ?? existing.durationSeconds,
+      contentType: metadata.contentTypeHint ?? existing.contentType,
+      updatedAt: Date.now(),
+    };
+    await database.items.put(updated);
+  });
+  if (!updated) throw new Error('Saved item not found.');
+  return updated;
+}
+
 /** Deletes the item and its join rows in one transaction. Series and
  * collections/tags themselves are never deleted as a side effect. */
 export async function deleteItem(

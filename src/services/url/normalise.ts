@@ -1,11 +1,48 @@
 /**
  * Conservative URL normalisation for duplicate detection (ARCHITECTURE §8).
  *
- * Phase 1 implements the generic steps only. Provider canonicalisation
- * (YouTube watch/shorts/live/youtu.be equivalence, YouTube-only `si`/`t`
- * handling) is a Phase 2 registry entry. `si` is deliberately NOT a generic
- * tracking parameter: on unrelated sites it can identify content.
+ * Generic steps apply to every site. Provider canonicalisation is a small
+ * tested registry: YouTube watch/shorts/live/youtu.be URLs for the same
+ * video ID collapse to one key, dropping YouTube-only `si`/`t` params.
+ * `si` is deliberately NOT a generic tracking parameter: on unrelated sites
+ * it can identify content, so it is preserved there.
  */
+
+const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;
+
+function isYouTubeHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    host === 'youtu.be' ||
+    host === 'youtube.com' ||
+    host === 'youtube-nocookie.com' ||
+    host.endsWith('.youtube.com') ||
+    host.endsWith('.youtube-nocookie.com')
+  );
+}
+
+/**
+ * YouTube-specific canonicalisation (registry entry): watch?v=, /shorts/<id>,
+ * /live/<id>, and youtu.be/<id> all map to https://youtube.com/watch?v=<id>.
+ * Share/timestamp params (si, t) are dropped here ONLY — never generically.
+ * Returns null for non-video YouTube URLs (playlists, home, …), which then
+ * go through generic normalisation.
+ */
+export function canonicaliseYouTube(url: URL): string | null {
+  if (!isYouTubeHost(url.hostname)) return null;
+  const host = url.hostname.toLowerCase();
+  const segments = url.pathname.split('/').filter(Boolean);
+  let id: string | null = null;
+  if (host === 'youtu.be') {
+    id = segments[0] ?? null;
+  } else if (url.pathname === '/watch') {
+    id = url.searchParams.get('v');
+  } else if (segments[0] === 'shorts' || segments[0] === 'live') {
+    id = segments[1] ?? null;
+  }
+  if (!id || !YOUTUBE_ID_PATTERN.test(id)) return null;
+  return `https://youtube.com/watch?v=${id}`;
+}
 
 const GENERIC_TRACKING_PARAMS = new Set([
   'fbclid',
@@ -29,6 +66,10 @@ function isGenericTrackingParam(key: string): boolean {
  */
 export function normaliseUrl(input: string | URL): string {
   const url = typeof input === 'string' ? new URL(input) : new URL(input.href);
+
+  // Provider canonicalisation first (YouTube video URLs collapse to one key).
+  const canonical = canonicaliseYouTube(url);
+  if (canonical) return canonical;
 
   // Drop explicit default ports for the original scheme, then treat
   // http/https as equivalent in the key.
