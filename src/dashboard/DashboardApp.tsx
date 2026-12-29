@@ -57,7 +57,7 @@ import {
   deleteCollection,
   renameCollection,
 } from '../db/services/collections';
-import { deleteItem, deleteItems, saveManualUrl, setWatchStatus } from '../db/services/items';
+import { deleteItem, deleteItems, getItem, saveManualUrl, setWatchStatus } from '../db/services/items';
 import { createSeries, deleteSeries } from '../db/services/series';
 import { computeSeriesProgress } from '../services/series/progress';
 import { parseHttpUrl } from '../utils/url';
@@ -337,6 +337,12 @@ export default function DashboardApp() {
       // smart-tag suggestions are immediately accept/rejectable. The item
       // is already persisted — closing/skipping changes nothing saved.
       setExpandedItemId(result.itemId);
+      if (result.status === 'saved' || result.status === 'duplicate') {
+        const saved = await getItem(result.itemId);
+        if (saved?.classificationConfidence === 'low') {
+          setTaggingItemId(result.itemId);
+        }
+      }
       // From the mobile drawer, close it so the saved item is visible.
       setDrawerOpen(false);
       setManualUrl('');

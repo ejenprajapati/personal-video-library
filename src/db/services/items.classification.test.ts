@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase, type PersonalLibraryDatabase } from '../database';
-import { reclassifyItem, saveItem } from './items';
+import { refreshItemMetadata, reclassifyItem, saveItem } from './items';
 
 let testDb: PersonalLibraryDatabase;
 beforeEach(() => {
@@ -35,6 +35,23 @@ describe('Phase 2.3 content reclassification', () => {
     const reclassified = await reclassifyItem(saved.itemId, 'movie', false, testDb);
     expect(reclassified.contentType).toBe('movie');
     expect(await testDb.items.count()).toBe(1);
+  });
+
+  it('preserves an explicit user type through metadata refresh', async () => {
+    const saved = await saveItem({
+      originalUrl: 'https://example.com/user-choice',
+      title: 'Before',
+      contentTypeHint: 'bookmark',
+      classificationConfidence: 'low',
+    }, testDb);
+    const selected = await reclassifyItem(saved.itemId, 'movie', false, testDb);
+    expect(selected.classificationSource).toBe('user');
+    const refreshed = await refreshItemMetadata(saved.itemId, {
+      title: 'After',
+      contentTypeHint: 'tv-series',
+    }, testDb);
+    expect(refreshed.contentType).toBe('movie');
+    expect(refreshed.classificationSource).toBe('user');
   });
 
   it('requires confirmation before detaching a series-related item', async () => {

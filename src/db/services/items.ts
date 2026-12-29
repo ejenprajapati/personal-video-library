@@ -40,6 +40,7 @@ export interface SaveItemInput {
   fromPage?: boolean;
   classificationConfidence?: 'high' | 'medium' | 'low';
   classificationReasons?: string[];
+  classificationSource?: 'auto' | 'user';
   seriesName?: string;
   seasonNumber?: number;
   episodeNumber?: number;
@@ -124,6 +125,9 @@ export async function saveItem(
     releaseYear: input.releaseYear,
     classificationConfidence: input.classificationConfidence,
     classificationReasons: input.classificationReasons,
+    classificationSource: input.classificationSource ?? (
+      input.classificationConfidence ? 'auto' : undefined
+    ),
     createdAt: now,
     updatedAt: now,
   };
@@ -166,7 +170,15 @@ export async function saveManualUrl(
   database: PersonalLibraryDatabase = defaultDb,
 ): Promise<SaveItemResult> {
   return saveItem(
-    { originalUrl: input.url, title: input.title, fromPage: false },
+    {
+      originalUrl: input.url,
+      title: input.title,
+      fromPage: false,
+      contentTypeHint: 'bookmark',
+      classificationConfidence: 'low',
+      classificationReasons: ['No reliable page media signal; manual URL needs confirmation'],
+      classificationSource: 'auto',
+    },
     database,
   );
 }
@@ -269,6 +281,7 @@ export async function reclassifyItem(
       contentType,
       classificationConfidence: 'high',
       classificationReasons: ['User-confirmed content type'],
+      classificationSource: 'user',
       seriesId: item.seriesId && seriesCompatible ? item.seriesId : undefined,
       seasonNumber:
         item.seriesId && seriesCompatible ? item.seasonNumber : undefined,
@@ -314,7 +327,14 @@ export async function refreshItemMetadata(
       thumbnailUrl: sanitiseThumbnail(metadata.thumbnailUrl) ?? existing.thumbnailUrl,
       creator: cleanText(metadata.creator) ?? existing.creator,
       durationSeconds: sanitiseDuration(metadata.durationSeconds) ?? existing.durationSeconds,
-      contentType: metadata.contentTypeHint ?? existing.contentType,
+      // Automatic refresh never overwrites an explicit user choice.
+      contentType:
+        existing.classificationSource === 'user'
+          ? existing.contentType
+          : (metadata.contentTypeHint ?? existing.contentType),
+      classificationSource: existing.classificationSource ?? (
+        metadata.contentTypeHint ? 'auto' : undefined
+      ),
       updatedAt: Date.now(),
     };
     await database.items.put(updated);

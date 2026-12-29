@@ -17,6 +17,7 @@ import { useItem, usePreferences, useRecentItems } from '../hooks/useItems';
 import { useApplyTheme } from '../hooks/useTheme';
 import { useSaveRequest } from '../hooks/useSaveRequest';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
+import { reclassifyItem } from '../db/services/items';
 import { findByUrl } from '../services/duplicates/find';
 import { suggestTags } from '../services/tags/suggestTags';
 import { youtubeThumbnailUrl } from '../services/metadata/providers/youtube';
@@ -59,6 +60,10 @@ export default function PopupApp() {
     names: string[];
   }>({ itemId: null, names: [] });
   const [applyingItemId, setApplyingItemId] = useState<string | null>(null);
+  const [classificationChoice, setClassificationChoice] = useState<
+    'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
+  >(null);
+  const [classificationApplied, setClassificationApplied] = useState(false);
   const [applyErrorState, setApplyErrorState] = useState<{
     itemId: string | null;
     message: string;
@@ -258,6 +263,50 @@ export default function PopupApp() {
               Refresh info
             </button>
           </p>
+        )}
+        {savedItemId && savedItem?.classificationConfidence === 'low' && !classificationApplied && (
+          <div className="space-y-2 rounded-md border border-border p-3">
+            <p className="text-sm font-medium">What type of content are you saving?</p>
+            {savedItem && (
+              <p className="text-xs text-muted-foreground">
+                {savedItem.title} · {savedItem.sourceName}
+              </p>
+            )}
+            <select
+              aria-label="Content type"
+              value={classificationChoice ?? (savedItem.contentType === 'other' ? 'bookmark' : savedItem.contentType)}
+              onChange={(event) => setClassificationChoice(event.target.value as typeof classificationChoice)}
+              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+            >
+              {['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'].map((type) => (
+                <option key={type} value={type}>{type.replaceAll('-', ' ')}</option>
+              ))}
+            </select>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  void reclassifyItem(
+                    savedItem.id,
+                    (classificationChoice ?? savedItem.contentType) as
+                      | 'video'
+                      | 'movie'
+                      | 'tv-series'
+                      | 'anime'
+                      | 'playlist'
+                      | 'bookmark',
+                    false,
+                  ).then(() => setClassificationApplied(true)).catch(() => undefined);
+                }}
+              >
+                Confirm
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setClassificationApplied(true)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
         )}
         {savedItemId && appliedNames && (
           <p className="flex items-center gap-2 text-sm text-success" role="status">

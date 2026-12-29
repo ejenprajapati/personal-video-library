@@ -149,8 +149,13 @@ export async function saveActiveTab(
     creator: metadata.creator,
     durationSeconds: metadata.durationSeconds,
     contentTypeHint: metadata.contentTypeHint,
-    classificationConfidence: metadata.classificationConfidence,
-    classificationReasons: metadata.classificationReasons,
+    classificationConfidence: metadata.classificationConfidence ?? (
+      metadata.contentTypeHint ? 'medium' : 'low'
+    ),
+    classificationReasons: metadata.classificationReasons ?? (
+      metadata.contentTypeHint ? ['Provider or metadata hint'] : ['No reliable page media signal']
+    ),
+    classificationSource: 'auto',
     seriesName: metadata.seriesName,
     seasonNumber: metadata.seasonNumber,
     episodeNumber: metadata.episodeNumber,
@@ -194,9 +199,10 @@ export async function saveLinkUrl(
     thumbnailUrl: metadata.thumbnailUrl,
     creator: metadata.creator,
     durationSeconds: metadata.durationSeconds,
-    contentTypeHint: metadata.contentTypeHint,
-    classificationConfidence: metadata.classificationConfidence,
-    classificationReasons: metadata.classificationReasons,
+    contentTypeHint: metadata.contentTypeHint ?? 'bookmark',
+    classificationConfidence: metadata.classificationConfidence ?? 'low',
+    classificationReasons: metadata.classificationReasons ?? ['No reliable page media signal'],
+    classificationSource: 'auto',
     seriesName: metadata.seriesName,
     seasonNumber: metadata.seasonNumber,
     episodeNumber: metadata.episodeNumber,

@@ -51,6 +51,7 @@ export interface SavedItem {
   releaseYear?: number;
   classificationConfidence?: 'high' | 'medium' | 'low';
   classificationReasons?: string[];
+  classificationSource?: 'auto' | 'user';
   createdAt: number;
   updatedAt: number;
 }
@@ -127,6 +128,7 @@ export interface ExtractedMetadata {
   /** Classification confidence (Phase 2.3). */
   classificationConfidence?: 'high' | 'medium' | 'low';
   classificationReasons?: string[];
+  classificationSource?: 'auto' | 'user';
   seriesName?: string;
   seasonNumber?: number;
   episodeNumber?: number;

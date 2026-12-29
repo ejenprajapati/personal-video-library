@@ -187,7 +187,7 @@ describe('keyboard shortcut save (Alt+Shift+S)', () => {
 });
 
 describe('context-menu saves remain interaction-free', () => {
-  it('link saves do not open the tagging interface', async () => {
+  it('unknown link saves open confirmation, while confident context saves remain interaction-free', async () => {
     activeTab = { id: 7, title: 'Page', url: 'https://example.com/page' };
     metadataToSend = {};
     captured.menu?.(
@@ -197,6 +197,6 @@ describe('context-menu saves remain interaction-free', () => {
     await vi.waitFor(async () => {
       expect(await listAllItems()).toHaveLength(1);
     });
-    expect(createdUrls().some((url) => url.includes('tagging=1'))).toBe(false);
+    expect(createdUrls().some((url) => url.includes('tagging=1'))).toBe(true);
   });
 });
