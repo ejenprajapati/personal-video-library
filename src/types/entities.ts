@@ -94,6 +94,10 @@ export interface UserPreferences {
   viewMode: ViewMode;
   defaultSort: SortOrder;
   smartTagsEnabled: boolean;
+  /** Desktop sidebar collapsed preference (Phase 2.1.1). Absent means
+   * unset: expanded on wide screens, auto-compact in the 1024–1279px
+   * band. No schema migration — preferences is a keyed singleton table. */
+  sidebarCollapsed?: boolean;
   createdAt: number;
   updatedAt: number;
 }

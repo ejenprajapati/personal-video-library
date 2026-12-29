@@ -49,6 +49,7 @@ export interface PreferencesPatch {
   viewMode?: ViewMode;
   defaultSort?: SortOrder;
   smartTagsEnabled?: boolean;
+  sidebarCollapsed?: boolean;
 }
 
 export async function updatePreferences(
@@ -64,6 +65,7 @@ export async function updatePreferences(
       viewMode: patch.viewMode ?? existing.viewMode,
       defaultSort: patch.defaultSort ?? existing.defaultSort,
       smartTagsEnabled: patch.smartTagsEnabled ?? existing.smartTagsEnabled,
+      sidebarCollapsed: patch.sidebarCollapsed ?? existing.sidebarCollapsed,
       updatedAt: Date.now(),
     };
     await database.preferences.put(updated);

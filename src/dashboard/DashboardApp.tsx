@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ExternalLink,
+  Folder,
+  Globe,
+  LayoutGrid,
+  Link2,
+  Menu,
+  MonitorPlay,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
   SlidersHorizontal,
   Trash2,
+  Tv,
   X,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -17,10 +26,17 @@ import {
   useAllItems,
   useCollectionAssignments,
   useCollectionsWithCounts,
+  usePreferences,
   useSeriesEpisodes,
   useSeriesList,
   useTagAssignments,
 } from '../hooks/useItems';
+import {
+  COMPACT_BAND_MEDIA_QUERY,
+  DESKTOP_MEDIA_QUERY,
+  useMediaQuery,
+} from '../hooks/useMediaQuery';
+import { updatePreferences } from '../db/services/preferences';
 import {
   createCollection,
   deleteCollection,
@@ -52,6 +68,35 @@ export default function DashboardApp() {
   const seriesList = useSeriesList();
   const tagAssignments = useTagAssignments();
   const collectionAssignments = useCollectionAssignments();
+  const preferences = usePreferences();
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
+  const inCompactBand = useMediaQuery(COMPACT_BAND_MEDIA_QUERY);
+  // Desktop collapse: explicit persisted preference wins; when unset,
+  // auto-compact only in the 1024–1279px band (Phase 2.1.1 Task B §D).
+  const effectiveCollapsed =
+    preferences?.sidebarCollapsed ?? (isDesktop && inCompactBand);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerVisible = drawerOpen && !isDesktop;
+  const hamburgerRef = useRef<HTMLButtonElement | null>(null);
+
+  // Mobile drawer: Escape closes + restores focus; body scroll locked
+  // while open (subscription effect — cleanup restores both).
+  useEffect(() => {
+    if (!drawerVisible) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDrawerOpen(false);
+        hamburgerRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [drawerVisible]);
 
   const [selection, setSelection] = useState<Selection>({ kind: 'all' });
   const selectedSeriesId = selection.kind === 'series' ? selection.id : null;
@@ -212,6 +257,8 @@ export default function DashboardApp() {
       // smart-tag suggestions are immediately accept/rejectable. The item
       // is already persisted — closing/skipping changes nothing saved.
       setExpandedItemId(result.itemId);
+      // From the mobile drawer, close it so the saved item is visible.
+      setDrawerOpen(false);
       setManualUrl('');
       setManualTitle('');
     } catch {
@@ -296,69 +343,149 @@ export default function DashboardApp() {
     });
   };
 
-  const navButtonClass = (active: boolean) =>
+  const navButtonClass = (active: boolean, collapsed = false) =>
     cn(
-      'flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm hover:bg-accent',
+      'flex w-full items-center rounded-md py-2 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      collapsed ? 'group relative justify-center px-2' : 'justify-between px-3',
       active && 'bg-accent font-medium',
     );
 
-  return (
-    <div className="flex min-h-screen">
-      <aside className="w-64 shrink-0 overflow-y-auto border-r border-border p-4">
-        <h1 className="text-lg font-semibold">Personal Video Library</h1>
+  const setSidebarPreference = (collapsed: boolean) => {
+    void updatePreferences({ sidebarCollapsed: collapsed }).catch(() => undefined);
+  };
+  const toggleSidebar = () => setSidebarPreference(!effectiveCollapsed);
+  const handleNavigate = (next: Selection) => {
+    setSelection(next);
+    setDrawerOpen(false);
+  };
+  const closeDrawerWithFocus = () => {
+    setDrawerOpen(false);
+    hamburgerRef.current?.focus();
+  };
+  const collapsedTooltip = (label: string) => (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 hidden -translate-y-1/2 rounded bg-foreground px-2 py-1 text-xs font-medium whitespace-nowrap text-background group-focus-within:block group-hover:block"
+    >
+      {label}
+    </span>
+  );
+
+  const sidebarContent = (collapsed: boolean, inDrawer: boolean) => (
+    <>
+        <div
+          className={cn(
+            'flex items-center gap-2',
+            collapsed ? 'justify-center' : 'justify-between',
+          )}
+        >
+          {!collapsed && (
+            <h1 className="text-lg font-semibold">Personal Video Library</h1>
+          )}
+          {collapsed && <span className="sr-only">Personal Video Library</span>}
+          {inDrawer ? (
+            <button
+              type="button"
+              aria-label="Close navigation"
+              autoFocus
+              onClick={closeDrawerWithFocus}
+              className="rounded-md p-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="size-5" aria-hidden />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="rounded-md p-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="size-5" aria-hidden />
+              ) : (
+                <PanelLeftClose className="size-5" aria-hidden />
+              )}
+            </button>
+          )}
+        </div>
 
         <nav aria-label="Library" className="mt-6 space-y-4">
           <div>
             <button
               type="button"
-              onClick={() => setSelection({ kind: 'all' })}
+              onClick={() => handleNavigate({ kind: 'all' })}
               aria-current={selection.kind === 'all' ? 'page' : undefined}
-              className={navButtonClass(selection.kind === 'all')}
+              aria-label={collapsed ? 'All Saved' : undefined}
+              className={navButtonClass(selection.kind === 'all', collapsed)}
             >
-              All Saved
-              <span className="text-xs text-muted-foreground">{items?.length ?? 0}</span>
+              <LayoutGrid className="size-5 shrink-0" aria-hidden />
+              {!collapsed && (
+                <>
+                  <span>All Saved</span>
+                  <span className="text-xs text-muted-foreground">{items?.length ?? 0}</span>
+                </>
+              )}
+              {collapsed && collapsedTooltip('All Saved')}
             </button>
           </div>
 
           <div>
-            <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              Sources
-            </h2>
+            {!collapsed && (
+              <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Sources
+              </h2>
+            )}
             {sources.map((source) => (
               <button
                 key={source.key}
                 type="button"
-                onClick={() => setSelection({ kind: 'source', key: source.key })}
+                onClick={() => handleNavigate({ kind: 'source', key: source.key })}
                 aria-current={
                   selection.kind === 'source' && selection.key === source.key
                     ? 'page'
                     : undefined
                 }
+                aria-label={collapsed ? source.name : undefined}
                 className={navButtonClass(
                   selection.kind === 'source' && selection.key === source.key,
+                  collapsed,
                 )}
               >
-                {source.name}
-                <span className="text-xs text-muted-foreground">{source.count}</span>
+                {source.key === 'youtube' ? (
+                  <MonitorPlay className="size-5 shrink-0" aria-hidden />
+                ) : (
+                  <Globe className="size-5 shrink-0" aria-hidden />
+                )}
+                {!collapsed && (
+                  <>
+                    <span>{source.name}</span>
+                    <span className="text-xs text-muted-foreground">{source.count}</span>
+                  </>
+                )}
+                {collapsed && collapsedTooltip(source.name)}
               </button>
             ))}
           </div>
 
           <div>
-            <div className="flex items-center justify-between px-3 pb-1">
-              <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Collections
-              </h2>
-              <button
-                type="button"
-                aria-label="Create collection"
-                onClick={() => setCreatingCollection((value) => !value)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <Plus className="size-4" aria-hidden />
-              </button>
-            </div>
-            {creatingCollection && (
+            {!collapsed && (
+              <div className="flex items-center justify-between px-3 pb-1">
+                <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Collections
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Create collection"
+                  onClick={() => setCreatingCollection((value) => !value)}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <Plus className="size-4" aria-hidden />
+                </button>
+              </div>
+            )}
+            {creatingCollection && !collapsed && (
               <form onSubmit={handleCreateCollection} className="flex gap-1 px-3 pb-2">
                 <Input
                   value={newCollectionName}
@@ -400,25 +527,34 @@ export default function DashboardApp() {
                     <button
                       type="button"
                       onClick={() =>
-                        setSelection({ kind: 'collection', id: collection.id })
+                        handleNavigate({ kind: 'collection', id: collection.id })
                       }
                       aria-current={
                         selection.kind === 'collection' && selection.id === collection.id
                           ? 'page'
                           : undefined
                       }
+                      aria-label={collapsed ? collection.name : undefined}
                       className={cn(
                         navButtonClass(
                           selection.kind === 'collection' && selection.id === collection.id,
+                          collapsed,
                         ),
                         'flex-1',
                       )}
                     >
-                      {collection.name}
-                      <span className="text-xs text-muted-foreground">
-                        {collection.itemCount}
-                      </span>
+                      <Folder className="size-5 shrink-0" aria-hidden />
+                      {!collapsed && (
+                        <>
+                          <span>{collection.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {collection.itemCount}
+                          </span>
+                        </>
+                      )}
+                      {collapsed && collapsedTooltip(collection.name)}
                     </button>
+                    {!collapsed && (
                     <button
                       type="button"
                       aria-label={`Rename ${collection.name}`}
@@ -430,6 +566,8 @@ export default function DashboardApp() {
                     >
                       <Pencil className="size-3.5" aria-hidden />
                     </button>
+                    )}
+                    {!collapsed && (
                     <button
                       type="button"
                       aria-label={`Delete collection ${collection.name}`}
@@ -455,6 +593,7 @@ export default function DashboardApp() {
                     >
                       <Trash2 className="size-3.5" aria-hidden />
                     </button>
+                    )}
                   </>
                 )}
               </div>
@@ -462,20 +601,22 @@ export default function DashboardApp() {
           </div>
 
           <div>
-            <div className="flex items-center justify-between px-3 pb-1">
-              <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Series
-              </h2>
-              <button
-                type="button"
-                aria-label="Create series"
-                onClick={() => setCreatingSeries((value) => !value)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <Plus className="size-4" aria-hidden />
-              </button>
-            </div>
-            {creatingSeries && (
+            {!collapsed && (
+              <div className="flex items-center justify-between px-3 pb-1">
+                <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Series
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Create series"
+                  onClick={() => setCreatingSeries((value) => !value)}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <Plus className="size-4" aria-hidden />
+                </button>
+              </div>
+            )}
+            {creatingSeries && !collapsed && (
               <form onSubmit={handleCreateSeries} className="flex gap-1 px-3 pb-2">
                 <Input
                   value={newSeriesName}
@@ -493,19 +634,26 @@ export default function DashboardApp() {
               <div key={series.id} className="flex items-center">
                 <button
                   type="button"
-                  onClick={() => setSelection({ kind: 'series', id: series.id })}
+                  onClick={() => handleNavigate({ kind: 'series', id: series.id })}
                   aria-current={
                     selection.kind === 'series' && selection.id === series.id
                       ? 'page'
                       : undefined
                   }
+                  aria-label={collapsed ? series.title : undefined}
                   className={cn(
-                    navButtonClass(selection.kind === 'series' && selection.id === series.id),
+                    navButtonClass(
+                      selection.kind === 'series' && selection.id === series.id,
+                      collapsed,
+                    ),
                     'flex-1',
                   )}
                 >
-                  {series.title}
+                  <Tv className="size-5 shrink-0" aria-hidden />
+                  {!collapsed && <span>{series.title}</span>}
+                  {collapsed && collapsedTooltip(series.title)}
                 </button>
+                {!collapsed && (
                 <button
                   type="button"
                   aria-label={`Delete series ${series.title}`}
@@ -528,18 +676,30 @@ export default function DashboardApp() {
                 >
                   <Trash2 className="size-3.5" aria-hidden />
                 </button>
+                )}
               </div>
             ))}
           </div>
         </nav>
 
-        {sidebarMessage && (
+        {!collapsed && sidebarMessage && (
           <p className="mt-3 px-3 text-sm text-destructive" role="alert">
             {sidebarMessage}
           </p>
         )}
 
-        <form onSubmit={handleManualSave} className="mt-8 space-y-2">
+        {collapsed ? (
+          <button
+            type="button"
+            onClick={() => setSidebarPreference(false)}
+            aria-label="Add by URL"
+            className="group relative flex w-full items-center justify-center rounded-md px-2 py-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Link2 className="size-5" aria-hidden />
+            {collapsedTooltip('Add by URL')}
+          </button>
+        ) : (
+          <form onSubmit={handleManualSave} className="mt-8 space-y-2">
           <h2 className="text-sm font-medium">Add by URL</h2>
           <Input
             value={manualUrl}
@@ -573,9 +733,40 @@ export default function DashboardApp() {
             </p>
           )}
         </form>
+        )}
+    </>
+  );
+
+  return (
+    <div className="flex min-h-screen">
+      <aside
+        aria-label="Library navigation"
+        className={cn(
+          'hidden shrink-0 border-r border-border transition-[width] duration-200 lg:block',
+          effectiveCollapsed ? 'w-[4.5rem]' : 'w-64',
+        )}
+      >
+        <div className="sticky top-0 h-screen overflow-y-auto p-3">
+          {sidebarContent(effectiveCollapsed, false)}
+        </div>
       </aside>
 
-      <main className="min-w-0 flex-1 p-6">
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background px-4 py-3 lg:hidden">
+          <button
+            ref={hamburgerRef}
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open navigation"
+            aria-expanded={drawerOpen}
+            aria-controls="mobile-nav-drawer"
+            className="rounded-md p-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Menu className="size-5" aria-hidden />
+          </button>
+          <span className="font-semibold">Personal Video Library</span>
+        </header>
+        <main className="p-4 sm:p-6">
         {taggingItemId && (
           <SaveTaggingBanner
             key={taggingItemId}
@@ -771,7 +962,28 @@ export default function DashboardApp() {
             })}
           </ul>
         )}
-      </main>
+        </main>
+      </div>
+
+      {drawerVisible && (
+        <>
+          <div
+            data-testid="mobile-nav-overlay"
+            aria-hidden
+            className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+            onClick={closeDrawerWithFocus}
+          />
+          <aside
+            id="mobile-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
+            className="pvl-drawer-enter fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-r border-border bg-background p-4 shadow-xl lg:hidden"
+          >
+            {sidebarContent(false, true)}
+          </aside>
+        </>
+      )}
 
       {confirmBulkDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

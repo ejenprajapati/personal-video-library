@@ -21,6 +21,19 @@
   --radius-sm: 0.25rem;
 }
 
+@keyframes pvl-slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.pvl-drawer-enter {
+  animation: pvl-slide-in-left 0.2s ease-out;
+}
+
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
