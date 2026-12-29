@@ -28,7 +28,7 @@ export default function ItemThumbnail({ item, className }: ItemThumbnailProps) {
       <div
         aria-hidden
         className={cn(
-          'flex aspect-video w-full items-center justify-center rounded-md bg-muted text-lg font-semibold',
+          'flex h-full w-full items-center justify-center rounded-md bg-muted text-lg font-semibold',
           className,
         )}
       >
@@ -44,7 +44,7 @@ export default function ItemThumbnail({ item, className }: ItemThumbnailProps) {
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => setFailedSrc(src)}
-      className={cn('aspect-video w-full rounded-md object-cover', className)}
+      className={cn('h-full w-full rounded-md object-cover', className)}
     />
   );
 }

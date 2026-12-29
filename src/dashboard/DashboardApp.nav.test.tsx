@@ -77,6 +77,9 @@ describe('responsive dashboard navigation', () => {
     expect(await screen.findByRole('button', { name: 'Expand sidebar' })).toBeTruthy();
     expect(screen.queryByText('Sources')).toBeNull();
     expect(screen.getByRole('button', { name: 'YouTube' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Light' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Dark' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'System' })).toBeTruthy();
 
     view.unmount();
     render(<DashboardApp />);
