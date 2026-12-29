@@ -266,6 +266,10 @@ filter/sort controls (FR-27/28), grid/list browsing, item detail/edit view
 series view (episodes ordered by season/episode with computed progress), and a
 Settings/Backup section (Phase 4). Deep-linking: opening the dashboard with an
 `itemId` parameter (used by popup duplicate flow) focuses that item.
+Navigation is responsive (Phase 2.1.1): collapsible sidebar on desktop
+(persisted preference; icon rail with tooltips when collapsed) and a
+hamburger-triggered slide-in drawer below 1024px containing the same
+destinations and Add-by-URL form.
 
 ### 7.3 Saving workflows
 

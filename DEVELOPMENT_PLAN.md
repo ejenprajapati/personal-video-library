@@ -274,6 +274,15 @@ Standard verification commands established in Phase 1 and used at every gate:
   banner select/deselect/add/skip/close), build green. CDP/OS keystroke
   attempts could not deliver Alt+Shift+S to the browser in this
   environment — the GUI shortcut pass remains manual (HANDOFF).
+- **Responsive navigation (Task B, same branch):** one shared
+  `sidebarContent(collapsed, inDrawer)` render drives the desktop aside
+  (≥1024px; expanded 256px, persisted collapsed 72px rail with tooltips,
+  auto-compact 1024–1279px when unset) and the mobile drawer (<1024px;
+  hamburger header, overlay/outside-click/Escape close, scroll lock,
+  always starts closed). Preference is `preferences.sidebarCollapsed`
+  (no migration). Verified by matchMedia-mocked component tests (5 new)
+  and an Edge CDP pass (256→72px, persistence across reload, drawer
+  open/close paths, no overflow at 390px).
 
 ## Phase 3 — Library Dashboard, Search, and Filtering
 

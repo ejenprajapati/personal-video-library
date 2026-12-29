@@ -427,6 +427,14 @@ DashboardApp ─▶ view state (sidebar selection, search text, filters, sort)
               └─ Settings ▸ BackupPanel (Phase 4)
 ```
 
+- **Responsive navigation (Phase 2.1.1):** the dashboard sidebar content is
+  a single `sidebarContent(collapsed, inDrawer)` render reused by the
+  desktop aside (≥1024px; expanded 256px or persisted collapsed 72px icon
+  rail with tooltips) and the mobile slide-in drawer (<1024px, hamburger in
+  a sticky mobile header, overlay + Escape + scroll-lock, always starts
+  closed). Breakpoints: ≥1280 expanded by default, 1024–1279 auto-compact
+  when unset, <1024 drawer. The explicit preference is the preferences
+  record's `sidebarCollapsed` field (no schema migration).
 - **Data flow:** components call hooks (`useItemsSnapshot()`, `useCollections()`,
   …) which wrap `useLiveQuery` over db-service reads. Mutations are async
   service calls from event handlers; `liveQuery` re-renders automatically.

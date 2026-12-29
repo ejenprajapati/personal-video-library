@@ -26,6 +26,24 @@ explicit authorization. Phases 1–2.1 remain complete (see Git below).
   unchanged and interaction-free. Popup/dashboard-manual tagging from
   Phase 2.1 is unchanged.
 
+### Responsive navigation (Task B, same branch)
+
+- One shared `sidebarContent(collapsed, inDrawer)` render feeds both the
+  desktop aside and the mobile drawer — no duplicated navigation logic,
+  and all existing destinations/forms (sources, collections CRUD, series,
+  Add by URL) work identically in both.
+- **Breakpoints (`src/hooks/useMediaQuery.ts`):** ≥1280px expanded sidebar
+  by default; 1024–1279px auto-compact rail when no explicit preference;
+  <1024px no permanent sidebar — sticky mobile header with hamburger and a
+  slide-in drawer (288px, overlay, outside-click/Escape close with focus
+  restored to the hamburger, body scroll locked, always starts closed).
+- **Desktop collapse:** toggle in the sidebar header switches expanded
+  (256px, labels+counts) ↔ icon rail (72px; aria-labelled icons, hover/
+  focus tooltips, selected highlight, Add-by-URL icon expands the rail).
+  Preference persists in the existing preferences record
+  (`sidebarCollapsed`, optional field — no migration) via a read-only
+  liveQuery (`queryPreferences`), so it survives reloads.
+
 ## Phase 2.1 implementation summary
 
 ### A. Video thumbnails (fixed)
@@ -92,9 +110,9 @@ preserved; no new dependencies were added.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **17 files, 85 tests passed** — Phase 2.1 suites plus: real service-worker listener tests with mocked chrome.* (shortcut saves **before** opening tagging — DB count captured at tab-create time — failed saves open saveError never tagging, duplicates reuse the item preserving notes/tags/status, tagging-open failure keeps the item, context-menu saves open no tagging UI) and `SaveTaggingBanner` tests (pre-selected chips, deselect, add-only-selected with suggested origin, Skip/Close preserve the item) |
+| `npm test` | ✅ **18 files, 90 tests passed** — Phase 2.1 suites plus: real service-worker listener tests with mocked chrome.* (shortcut saves **before** opening tagging — DB count captured at tab-create time — failed saves open saveError never tagging, duplicates reuse the item preserving notes/tags/status, tagging-open failure keeps the item, context-menu saves open no tagging UI), `SaveTaggingBanner` tests (pre-selected chips, deselect, add-only-selected with suggested origin, Skip/Close preserve the item), and responsive-navigation tests with a matchMedia mock (desktop expand/collapse + persistence across remount, auto-compact band, mobile drawer open/navigate-close/Escape/outside-click/scroll-lock, selection mode after viewport switch) |
 | `npm run build` | ✅ CRXJS + content IIFE builds succeed |
-| Real browser (Edge/Chromium MV3 via CDP) | ✅ Manual YouTube save rendered `i.ytimg.com/vi/<id>/hqdefault.jpg`; bulk-select 1 → dialog Cancel left count=1 → confirm deleted (count=0) → reload showed empty state. Phase 2.1.1 shortcut: CDP-synthesized and OS-level SendKeys Alt+Shift+S attempts did **not** reach the browser accelerator in this environment (no tagging tab) — the command path is covered by the worker-listener tests above; the physical keypress remains a manual Chrome check |
+| Real browser (Edge/Chromium MV3 via CDP) | ✅ Manual YouTube save rendered `i.ytimg.com/vi/<id>/hqdefault.jpg`; bulk-select 1 → dialog Cancel left count=1 → confirm deleted (count=0) → reload showed empty state. Responsive pass: desktop aside 256px → collapse 72px → **still 72px after reload**; at 390px the desktop aside is `display:none`, drawer opened at 288px with scroll locked, outside-click and Escape both closed it (overflow restored), and `scrollWidth == innerWidth` (no horizontal overflow). Phase 2.1.1 shortcut: CDP-synthesized and OS-level SendKeys Alt+Shift+S attempts did **not** reach the browser accelerator in this environment (no tagging tab) — the command path is covered by the worker-listener tests above; the physical keypress remains a manual Chrome check |
 
 No feature is claimed verified in branded Google Chrome: popup invocation
 (`activeTab` grant + extractor injection + new tag chips) still wants the
@@ -118,6 +136,11 @@ unpacked via `chrome://extensions`).
   `src/components/TagSuggestionPicker.tsx` (popup refactored onto it),
   dashboard `tagging=1` deep-link handling, new
   `src/background/serviceWorker.test.ts`.
+- Responsive navigation: `src/hooks/useMediaQuery.ts`,
+  `src/dashboard/DashboardApp.tsx` (shared `sidebarContent`, desktop
+  rail/drawer containers, mobile header), `src/db/services/preferences.ts`
+  + `src/types/entities.ts` (`sidebarCollapsed`), `src/index.css`
+  (drawer animation), new `src/dashboard/DashboardApp.nav.test.tsx`.
 - Docs: `DEVELOPMENT_PLAN.md` (Phase 2.1/2.1.1 sections), `ARCHITECTURE.md`
   and `SPEC.md` (shortcut tagging flow), this `HANDOFF.md`.
   No schema, permission, or dependency changes.
@@ -138,14 +161,20 @@ unpacked via `chrome://extensions`).
    instead of a new extension page or `chrome.action.openPopup()`:
    already-registered options entry, no new manifest surface, and the
    banner is dismissed without ever touching the persisted item.
+6. (2.1.1 Task B) Responsive states are **derived, not duplicated**:
+   one sidebar render parameterized by collapsed/drawer; the collapsed
+   preference is tri-state in effect (explicit true/false wins, unset
+   auto-compacts only in the 1024–1279px band); drawer-open is pure
+   session state, never persisted.
 
 ## Git
 
 - Branch: `feature/phase-2.1.1-shortcut-tagging` (from
-  `feature/phase-2.1-library-ux`)
-- Commits: `55420a3` shortcut tagging fix · docs commit recording it.
-  Prior: `30401aa` thumbnails · `426885f` bulk deletion · `b4832ce`
-  save-time tagging (Phase 2.1, branch `feature/phase-2.1-library-ux`).
+  `feature/phase-2.1-library-ux`; Task B continued on this branch rather
+  than duplicating it)
+- Commits: `55420a3` shortcut tagging fix · `1ede57e` responsive
+  navigation · docs commit recording both. Prior: `30401aa` thumbnails ·
+  `426885f` bulk deletion · `b4832ce` save-time tagging (Phase 2.1).
 - Push status: this branch is pushed to `origin` after the docs commit;
   the phase report records the verified `ls-remote` result. Remote `main`
   untouched; prompt pack git-ignored/unstaged.
@@ -161,6 +190,10 @@ unpacked via `chrome://extensions`).
   JSON-LD thumbnails show the source placeholder (correct fallback).
 - Bulk selection operates on the currently rendered section list (no
   cross-section picking) by design.
+- Responsive pixel behavior (overflow, drawer animation smoothness) is
+  only partly automatable: jsdom tests assert structure/ARIA/state and
+  Edge CDP verified widths/scroll-lock; a visual pass at ~360px in
+  Chrome is still recommended.
 
 ## Manual browser testing instructions
 
@@ -179,6 +212,10 @@ unpacked via `chrome://extensions`).
    tags → confirm in Organize; repeat with Skip/Close (item remains);
    press it again on the same page (duplicate → tagging opens for the
    existing item, no second copy).
+7. Resize the dashboard: wide → collapse the sidebar (icon rail, hover
+   tooltips) and reload (preference persists); ~1100px → auto-compact;
+   tablet/phone widths → hamburger drawer (navigate, outside-click,
+   Escape) with no horizontal overflow.
 
 ## Recommended next steps
 
