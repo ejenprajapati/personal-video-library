@@ -245,6 +245,25 @@ describe('watch status', () => {
   });
 });
 
+describe('thumbnail refresh', () => {
+  it('uses a better valid thumbnail but preserves the existing one when extraction fails', async () => {
+    const saved = await saveItem({
+      originalUrl: 'https://example.com/refresh-thumb',
+      title: 'Thumb',
+      thumbnailUrl: 'https://img.example.com/old.jpg',
+    }, testDb);
+    const improved = await refreshItemMetadata(saved.itemId, {
+      thumbnailUrl: 'https://img.example.com/new.jpg',
+    }, testDb);
+    expect(improved.thumbnailUrl).toBe('https://img.example.com/new.jpg');
+
+    const failed = await refreshItemMetadata(saved.itemId, {
+      thumbnailUrl: 'javascript:alert(1)',
+    }, testDb);
+    expect(failed.thumbnailUrl).toBe('https://img.example.com/new.jpg');
+  });
+});
+
 describe('preferences', () => {
   it('get-or-create returns defaults once, even concurrently', async () => {
     const [a, b] = await Promise.all([getPreferences(testDb), getPreferences(testDb)]);

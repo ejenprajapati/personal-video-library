@@ -4,6 +4,7 @@ import { parseHttpUrl } from '../../utils/url';
 import { youtubeMetadata } from './providers/youtube';
 import { classifyContent } from './contentClassification';
 import { adaptGoPlay, adaptKissKH } from './providers/videoAdapters';
+import { extractUniversalThumbnail } from './imageExtraction';
 
 /**
  * Pure metadata extraction over a Document (ARCHITECTURE §6, SPEC §8).
@@ -190,18 +191,22 @@ export function extractMetadata(doc: Document, urlString: string): ExtractedMeta
     }
     if (!url) return generic;
     const provider = youtubeMetadata(doc, url, generic);
+    const adapter = adaptGoPlay(doc, url) ?? adaptKissKH(doc, url);
     const merged: ExtractedMetadata = { ...generic };
     // Provider fills gaps; the only override allowed is title cleaning.
     merged.title = provider.title ?? generic.title;
     merged.description ??= provider.description;
     merged.thumbnailUrl ??= provider.thumbnailUrl;
+    if (adapter?.thumbnailUrl) merged.thumbnailUrl ??= adapter.thumbnailUrl;
+    // Universal pipeline: website/JSON-LD/OG/Twitter/meta/main-DOM, resolved
+    // against the page URL and validated before storage.
+    merged.thumbnailUrl ??= extractUniversalThumbnail(doc, url.href);
     merged.creator ??= provider.creator;
     merged.durationSeconds ??= provider.durationSeconds;
     merged.structuredType ??= provider.structuredType;
     merged.ogType ??= provider.ogType;
     // Final classification precedence (ARCH §6.2): structured @type → OG
     // type → provider/extractor hint → YouTube URL pattern → default.
-    const adapter = adaptGoPlay(doc, url) ?? adaptKissKH(doc, url);
     const classification = classifyContent({
       url,
       title: merged.title,
