@@ -1314,9 +1314,7 @@ export default function DashboardApp() {
                         : ''}
                     </p>
                   )}
-                  {expandedItemId === item.id && (
-                    <OrganizePanel key={item.id} item={item} />
-                  )}
+
                   <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
                     {parseHttpUrl(item.originalUrl) && (
                       <Button asChild size="sm" variant="outline">
@@ -1359,6 +1357,19 @@ export default function DashboardApp() {
           </ul>
         )}
         </main>
+        {expandedItemId && (() => {
+          const organizeItem =
+            (items ?? []).find((item) => item.id === expandedItemId) ??
+            visibleItems.find((item) => item.id === expandedItemId);
+          return organizeItem ? (
+            <OrganizePanel
+              key={organizeItem.id}
+              item={organizeItem}
+              open={true}
+              onClose={() => setExpandedItemId(null)}
+            />
+          ) : null;
+        })()}
         {editingItem && (
           <EditSavedItemDialog
             key={editingItem.id}

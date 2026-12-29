@@ -12,7 +12,7 @@ import {
   Search,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import TagSuggestionPicker from '../components/TagSuggestionPicker';
+import TagEditor, { type PendingManualTag } from '../components/TagEditor';
 import { useItem, usePreferences, useRecentItems } from '../hooks/useItems';
 import { useApplyTheme } from '../hooks/useTheme';
 import { useSaveRequest } from '../hooks/useSaveRequest';
@@ -60,6 +60,7 @@ export default function PopupApp() {
     names: string[];
   }>({ itemId: null, names: [] });
   const [applyingItemId, setApplyingItemId] = useState<string | null>(null);
+  const [manualTags, setManualTags] = useState<PendingManualTag[]>([]);
   const [classificationChoice, setClassificationChoice] = useState<
     'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
   >(null);
@@ -137,6 +138,9 @@ export default function PopupApp() {
     (refresh = false) => {
       setFoundItemId(null);
       setCheckMessage(null);
+      setManualTags([]);
+      setClassificationChoice(null);
+      setClassificationApplied(false);
       void run((requestId) =>
         chrome.runtime.sendMessage({
           type: 'PVL_SAVE_ACTIVE_TAB',
@@ -162,16 +166,21 @@ export default function PopupApp() {
     const selectedDisplays = suggestions.filter((tag) =>
       selectedKeys.includes(normaliseNameKey(tag)),
     );
-    if (selectedDisplays.length === 0) return;
+    if (selectedDisplays.length === 0 && manualTags.length === 0) return;
     setApplyingItemId(savedItemId);
     setApplyErrorState({ itemId: savedItemId, message: '' });
     try {
       // The item is already persisted; a tagging failure here can never
       // lose the save — it only leaves tags unapplied (retryable).
-      await Promise.all(
-        selectedDisplays.map((tag) => assignTagByName(savedItem.id, tag, 'suggested')),
-      );
-      setAppliedState({ itemId: savedItemId, names: selectedDisplays });
+      await Promise.all([
+        ...selectedDisplays.map((tag) => assignTagByName(savedItem.id, tag, 'suggested')),
+        ...manualTags.map((tag) => assignTagByName(savedItem.id, tag.name, 'manual')),
+      ]);
+      setAppliedState({
+        itemId: savedItemId,
+        names: [...selectedDisplays, ...manualTags.map((tag) => tag.name)],
+      });
+      setManualTags([]);
     } catch {
       setApplyErrorState({
         itemId: savedItemId,
@@ -316,20 +325,21 @@ export default function PopupApp() {
         )}
         {savedItemId && !appliedNames && !isSkippedForItem && suggestions.length > 0 && (
           <div className="space-y-2" aria-label="Suggested tags">
-            <p className="text-xs font-medium text-muted-foreground">
-              Suggested tags
-            </p>
-            <TagSuggestionPicker
+            <TagEditor
+              assignedTags={assignedTags ?? []}
               suggestions={suggestions}
-              selectedKeys={selectedKeys}
-              onToggle={handleToggleSuggestion}
+              suggestedKeys={selectedKeys}
+              onSuggestedToggle={handleToggleSuggestion}
+              manualTags={manualTags}
+              onManualTagsChange={setManualTags}
+              compactSaveMode
             />
             <div className="flex gap-2">
               <Button
                 type="button"
                 size="sm"
                 disabled={
-                  selectedKeys.length === 0 || applyingItemId === savedItemId
+                  (selectedKeys.length === 0 && manualTags.length === 0) || applyingItemId === savedItemId
                 }
                 onClick={() => void handleAddSelectedTags()}
               >

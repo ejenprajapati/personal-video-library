@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircle2, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import TagSuggestionPicker from '../components/TagSuggestionPicker';
+import TagEditor, { type PendingManualTag } from '../components/TagEditor';
 import { useItem, usePreferences } from '../hooks/useItems';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
 import { reclassifyItem } from '../db/services/items';
@@ -32,6 +32,7 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
     'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
   >(null);
   const [classificationApplied, setClassificationApplied] = useState(false);
+  const [manualTags, setManualTags] = useState<PendingManualTag[]>([]);
 
   const suggestions = useMemo(() => {
     if (!item || !assignedTags || preferences?.smartTagsEnabled === false) return [];
@@ -67,14 +68,16 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
     const selectedDisplays = suggestions.filter((tag) =>
       selectedKeys.includes(normaliseNameKey(tag)),
     );
-    if (selectedDisplays.length === 0) return;
+    if (selectedDisplays.length === 0 && manualTags.length === 0) return;
     setApplying(true);
     setApplyError(null);
     try {
-      await Promise.all(
-        selectedDisplays.map((tag) => assignTagByName(item.id, tag, 'suggested')),
-      );
-      setAppliedNames(selectedDisplays);
+      await Promise.all([
+        ...selectedDisplays.map((tag) => assignTagByName(item.id, tag, 'suggested')),
+        ...manualTags.map((tag) => assignTagByName(item.id, tag.name, 'manual')),
+      ]);
+      setAppliedNames([...selectedDisplays, ...manualTags.map((tag) => tag.name)]);
+      setManualTags([]);
     } catch {
       setApplyError(
         'Tags could not be added — the video is still saved. You can retry or use Organize below.',
@@ -166,16 +169,20 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
         </p>
       ) : (
         <div className="mt-3 space-y-3">
-          <TagSuggestionPicker
+          <TagEditor
+            assignedTags={assignedTags ?? []}
             suggestions={suggestions}
-            selectedKeys={selectedKeys}
-            onToggle={handleToggle}
+            suggestedKeys={selectedKeys}
+            onSuggestedToggle={handleToggle}
+            manualTags={manualTags}
+            onManualTagsChange={setManualTags}
+            compactSaveMode
           />
           <div className="flex gap-2">
             <Button
               type="button"
               size="sm"
-              disabled={applying || selectedKeys.length === 0}
+              disabled={applying || (selectedKeys.length === 0 && manualTags.length === 0)}
               onClick={() => void handleAddSelected()}
             >
               {applying ? 'Adding…' : 'Add selected tags'}

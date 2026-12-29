@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import TagEditor from '../components/TagEditor';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import {
@@ -21,15 +22,19 @@ import { normaliseNameKey } from '../utils/text';
  * (accept/dismiss), collection membership checkboxes, and series attach
  * with season/episode numbers. Full polish is Phase 3.
  */
-export default function OrganizePanel({ item }: { item: SavedItem }) {
+interface OrganizeDialogProps {
+  item: SavedItem;
+  open: boolean;
+  onClose: () => void;
+}
+
+export default function OrganizeDialog({ item, open, onClose }: OrganizeDialogProps) {
   const assignedTags = useTagsForItem(item.id);
   const collectionIds = useCollectionIdsForItem(item.id);
   const collections = useCollectionsWithCounts();
   const seriesList = useSeriesList();
   const preferences = usePreferences();
 
-  const [tagInput, setTagInput] = useState('');
-  const [dismissed, setDismissed] = useState<string[]>([]);
   const [seriesSelection, setSeriesSelection] = useState(item.seriesId ?? '');
   const [seasonInput, setSeasonInput] = useState(
     item.seasonNumber !== undefined ? String(item.seasonNumber) : '',
@@ -52,8 +57,8 @@ export default function OrganizePanel({ item }: { item: SavedItem }) {
       sourceName: item.sourceName,
       contentType: item.contentType,
       existingTagNames: assignedTags.map((tag) => tag.name),
-    }).filter((tag) => !dismissed.includes(normaliseNameKey(tag)));
-  }, [item, assignedTags, preferences, dismissed]);
+    });
+  }, [item, assignedTags, preferences]);
 
   const parseOptionalInt = (value: string, label: string): number | undefined => {
     const trimmed = value.trim();
@@ -74,16 +79,6 @@ export default function OrganizePanel({ item }: { item: SavedItem }) {
     }
   };
 
-  const handleAddTag = (event: React.FormEvent) => {
-    event.preventDefault();
-    const name = tagInput.trim();
-    if (!name) return;
-    void run(async () => {
-      await assignTagByName(item.id, name, 'manual');
-      setTagInput('');
-    });
-  };
-
   const handleApplySeries = () => {
     void run(async () => {
       const seasonNumber = parseOptionalInt(seasonInput, 'Season');
@@ -94,6 +89,8 @@ export default function OrganizePanel({ item }: { item: SavedItem }) {
       });
     });
   };
+
+  if (!open) return null;
 
   const handleCreateSeries = () => {
     void run(async () => {
@@ -115,85 +112,66 @@ export default function OrganizePanel({ item }: { item: SavedItem }) {
   };
 
   return (
-    <div className="mt-3 space-y-4 border-t border-border pt-3 text-sm">
+    <div
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClose();
+      }}
+    >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Organize ${item.title}`}
+      tabIndex={-1}
+      className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-lg border border-border bg-card p-5 text-card-foreground shadow-xl sm:rounded-lg"
+    >
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="line-clamp-2 text-lg font-semibold">{item.title}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {item.sourceName} · {item.contentType}
+        </p>
+      </div>
+      <button
+        type="button"
+        aria-label="Close organize dialog"
+        onClick={onClose}
+        className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        autoFocus
+      >
+        <X className="size-5" aria-hidden />
+      </button>
+    </div>
+    <div className="mt-4 space-y-4 border-t border-border pt-3 text-sm">
       <section aria-label="Tags">
         <h4 className="font-medium">Tags</h4>
         {assignedTags === undefined ? (
           <p className="text-muted-foreground">Loading tags…</p>
         ) : (
-          <>
-            {assignedTags.length > 0 && (
-              <div className="mt-1 flex flex-wrap gap-1">
-                {assignedTags.map((tag) => (
-                  <span
-                    key={tag.id}
-                    className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-xs"
-                  >
-                    {tag.name}
-                    <button
-                      type="button"
-                      aria-label={`Remove tag ${tag.name}`}
-                      onClick={() =>
-                        void run(() => removeTagFromItem(item.id, tag.id))
-                      }
-                    >
-                      <X className="size-3" aria-hidden />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            {suggestions.length > 0 && (
-              <div className="mt-2">
-                <p className="text-xs text-muted-foreground">Suggested</p>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {suggestions.map((tag) => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-xs"
-                    >
-                      <button
-                        type="button"
-                        aria-label={`Accept suggestion ${tag}`}
-                        onClick={() =>
-                          void run(async () => {
-                            await assignTagByName(item.id, tag, 'suggested');
-                          })
-                        }
-                        className="inline-flex items-center gap-0.5 font-medium"
-                      >
-                        <Plus className="size-3" aria-hidden />
-                        {tag}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Dismiss suggestion ${tag}`}
-                        onClick={() =>
-                          setDismissed((current) => [
-                            ...current,
-                            normaliseNameKey(tag),
-                          ])
-                        }
-                      >
-                        <X className="size-3" aria-hidden />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-            <form onSubmit={handleAddTag} className="mt-2 flex gap-2">
-              <Input
-                value={tagInput}
-                onChange={(event) => setTagInput(event.target.value)}
-                placeholder="Add a tag…"
-                aria-label="New tag"
-              />
-              <Button type="submit" size="sm" variant="outline">
-                Add
-              </Button>
-            </form>
-          </>
+          <TagEditor
+            assignedTags={assignedTags}
+            suggestions={suggestions}
+            suggestedKeys={suggestions.map((tag) => normaliseNameKey(tag))}
+            onSuggestedToggle={(tag) =>
+              void run(async () => {
+                await assignTagByName(item.id, tag, 'suggested');
+              })
+            }
+            onManualTagsChange={(pending) => {
+              for (const tag of pending) {
+                void run(async () => {
+                  await assignTagByName(item.id, tag.name, 'manual');
+                });
+              }
+            }}
+            onRemoveAssignedTag={(tag) =>
+              void run(() => removeTagFromItem(item.id, tag.id))
+            }
+          />
         )}
       </section>
 
@@ -285,6 +263,8 @@ export default function OrganizePanel({ item }: { item: SavedItem }) {
           {panelMessage}
         </p>
       )}
+    </div>
+    </div>
     </div>
   );
 }
