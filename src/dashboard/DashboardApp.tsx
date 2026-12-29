@@ -25,7 +25,7 @@ import {
   deleteCollection,
   renameCollection,
 } from '../db/services/collections';
-import { deleteItem, saveManualUrl } from '../db/services/items';
+import { deleteItem, deleteItems, saveManualUrl } from '../db/services/items';
 import { createSeries, deleteSeries } from '../db/services/series';
 import { computeSeriesProgress } from '../services/series/progress';
 import { parseHttpUrl } from '../utils/url';
@@ -77,6 +77,18 @@ export default function DashboardApp() {
   const [renameValue, setRenameValue] = useState('');
   const [creatingSeries, setCreatingSeries] = useState(false);
   const [newSeriesName, setNewSeriesName] = useState('');
+
+  // Bulk-selection state is scoped to the current section: switching
+  // sections derives an empty selection (no effect-based reset needed),
+  // so a previous section's selection can never apply elsewhere.
+  const bulkScopeKey = JSON.stringify(selection);
+  const [bulkState, setBulkState] = useState<{
+    scope: string;
+    active: boolean;
+    ids: string[];
+  }>({ scope: '', active: false, ids: [] });
+  const bulkActive = bulkState.scope === bulkScopeKey && bulkState.active;
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   // Focus/error deep links are consumed once, then cleaned from the URL.
   useEffect(() => {
@@ -142,6 +154,16 @@ export default function DashboardApp() {
     return all;
   }, [items, selection, collectionItemIds, seriesEpisodes]);
 
+  const visibleIds = useMemo(() => visibleItems.map((item) => item.id), [visibleItems]);
+  const visibleIdSet = useMemo(() => new Set(visibleIds), [visibleIds]);
+  // Prune stale IDs (deleted elsewhere) by construction.
+  const selectedVisibleIds = (bulkState.scope === bulkScopeKey ? bulkState.ids : []).filter(
+    (id) => visibleIdSet.has(id),
+  );
+  const selectedIdSet = useMemo(() => new Set(selectedVisibleIds), [selectedVisibleIds]);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIdSet.has(id));
+
   const isLoading =
     items === undefined ||
     (selection.kind === 'series' && seriesEpisodes === undefined);
@@ -194,6 +216,43 @@ export default function DashboardApp() {
   const handleDelete = async (id: string, title: string) => {
     if (!globalThis.confirm(`Delete "${title}" from your library?`)) return;
     await deleteItem(id).catch(() => undefined);
+  };
+
+  const setBulkActive = (active: boolean) => {
+    setConfirmBulkDelete(false);
+    setBulkState((current) => ({
+      scope: bulkScopeKey,
+      active,
+      ids: active && current.scope === bulkScopeKey ? current.ids : [],
+    }));
+  };
+
+  const toggleItemSelection = (id: string) => {
+    setBulkState((current) => {
+      const baseIds = current.scope === bulkScopeKey ? current.ids : [];
+      const nextIds = baseIds.includes(id)
+        ? baseIds.filter((existing) => existing !== id)
+        : [...baseIds, id];
+      return { scope: bulkScopeKey, active: true, ids: nextIds };
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setBulkState({
+      scope: bulkScopeKey,
+      active: true,
+      ids: allVisibleSelected ? [] : [...visibleIds],
+    });
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    const idsToDelete = selectedVisibleIds;
+    setConfirmBulkDelete(false);
+    await deleteItems(idsToDelete).catch(() => undefined);
+    if (expandedItemId && idsToDelete.includes(expandedItemId)) {
+      setExpandedItemId(null);
+    }
+    setBulkState({ scope: bulkScopeKey, active: false, ids: [] });
   };
 
   const sidebarRun = async (action: () => Promise<void>) => {
@@ -523,13 +582,67 @@ export default function DashboardApp() {
           </div>
         )}
 
-        <h2 className="text-xl font-semibold">{heading}</h2>
-        {progress && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            {progress.completed}/{progress.total} completed
-            {progress.watching > 0 ? ` · ${progress.watching} watching` : ''}
-            {progress.skipped > 0 ? ` · ${progress.skipped} skipped` : ''}
-          </p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-semibold">{heading}</h2>
+            {progress && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {progress.completed}/{progress.total} completed
+                {progress.watching > 0 ? ` · ${progress.watching} watching` : ''}
+                {progress.skipped > 0 ? ` · ${progress.skipped} skipped` : ''}
+              </p>
+            )}
+          </div>
+          {bulkActive ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setBulkActive(false)}
+            >
+              Cancel
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isLoading || visibleItems.length === 0}
+              onClick={() => setBulkActive(true)}
+            >
+              Select
+            </Button>
+          )}
+        </div>
+
+        {bulkActive && (
+          <div className="mt-3 flex items-center gap-4 rounded-md border border-border p-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={allVisibleSelected}
+                disabled={visibleIds.length === 0}
+                onChange={toggleSelectAll}
+                aria-label={allVisibleSelected ? 'Deselect all' : 'Select all'}
+              />
+              {allVisibleSelected ? 'Deselect all' : 'Select all'}
+            </label>
+            <span className="text-sm text-muted-foreground" role="status">
+              {selectedVisibleIds.length} selected
+            </span>
+            <span className="flex-1" />
+            {selectedVisibleIds.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={() => setConfirmBulkDelete(true)}
+              >
+                Delete selected
+              </Button>
+            )}
+          </div>
         )}
 
         {isLoading ? (
@@ -557,10 +670,25 @@ export default function DashboardApp() {
                   className={cn(
                     'self-start rounded-lg border border-border p-3',
                     focusedItemId === item.id && 'ring-2 ring-ring',
+                    bulkActive &&
+                      selectedIdSet.has(item.id) &&
+                      'border-primary ring-2 ring-ring',
                   )}
                 >
                   <div className="relative">
                     <ItemThumbnail item={item} />
+                    {bulkActive && (
+                      <label className="absolute top-2 left-2 flex cursor-pointer items-center justify-center rounded bg-white/95 p-1.5 shadow">
+                        <input
+                          type="checkbox"
+                          className="size-4"
+                          checked={selectedIdSet.has(item.id)}
+                          onChange={() => toggleItemSelection(item.id)}
+                          aria-label={`Select ${item.title}`}
+                        />
+                        <span className="sr-only">Select {item.title}</span>
+                      </label>
+                    )}
                   </div>
                   <h3 className="mt-3 line-clamp-2 text-sm font-medium">{item.title}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -626,6 +754,44 @@ export default function DashboardApp() {
           </ul>
         )}
       </main>
+
+      {confirmBulkDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="bulk-delete-title"
+            aria-describedby="bulk-delete-desc"
+            className="w-full max-w-md rounded-lg bg-background p-5 shadow-lg"
+          >
+            <h3 id="bulk-delete-title" className="text-base font-semibold">
+              Delete {selectedVisibleIds.length} selected{' '}
+              {selectedVisibleIds.length === 1 ? 'item' : 'items'}?
+            </h3>
+            <p id="bulk-delete-desc" className="mt-2 text-sm text-muted-foreground">
+              This permanently deletes the selected items and their
+              tag/collection links. Collections themselves are not deleted.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                autoFocus
+                onClick={() => setConfirmBulkDelete(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => void handleConfirmBulkDelete()}
+              >
+                Delete permanently
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

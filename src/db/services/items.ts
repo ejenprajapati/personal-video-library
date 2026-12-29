@@ -263,22 +263,39 @@ export async function refreshItemMetadata(
   return updated;
 }
 
-/** Deletes the item and its join rows in one transaction. Series and
- * collections/tags themselves are never deleted as a side effect. */
-export async function deleteItem(
-  id: string,
+/**
+ * Deletes items and their join rows in ONE transaction (bulk deletion,
+ * Phase 2.1). Unknown IDs are skipped. Series and collections/tags
+ * themselves are never deleted as a side effect, and no itemTags /
+ * itemCollections rows are left orphaned. Returns the number deleted.
+ */
+export async function deleteItems(
+  ids: string[],
   database: PersonalLibraryDatabase = defaultDb,
-): Promise<boolean> {
-  let existed = false;
+): Promise<number> {
+  const uniqueIds = [...new Set(ids)];
+  let deleted = 0;
   await database.transaction(
     'rw',
     [database.items, database.itemTags, database.itemCollections],
     async () => {
-      existed = (await database.items.get(id)) !== undefined;
-      await database.itemTags.where('itemId').equals(id).delete();
-      await database.itemCollections.where('itemId').equals(id).delete();
-      await database.items.delete(id);
+      for (const id of uniqueIds) {
+        const existed = (await database.items.get(id)) !== undefined;
+        if (!existed) continue;
+        await database.itemTags.where('itemId').equals(id).delete();
+        await database.itemCollections.where('itemId').equals(id).delete();
+        await database.items.delete(id);
+        deleted += 1;
+      }
     },
   );
-  return existed;
+  return deleted;
+}
+
+/** Deletes one item and its join rows in one transaction. */
+export async function deleteItem(
+  id: string,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<boolean> {
+  return (await deleteItems([id], database)) > 0;
 }

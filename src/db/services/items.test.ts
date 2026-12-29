@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase, type PersonalLibraryDatabase } from '../database';
 import {
   deleteItem,
+  deleteItems,
   getItem,
   itemsBySource,
   listAllItems,
@@ -199,6 +200,35 @@ describe('refreshItemMetadata (explicit duplicate refresh)', () => {
     expect(refreshed.watchStatus).toBe('watching');
     expect(refreshed.originalUrl).toBe('https://example.com/watch?v=1');
     expect(refreshed.description).toBe('Old description');
+  });
+});
+
+describe('deleteItems (bulk)', () => {
+  it('deletes multiple items + joins atomically, spares unrelated data', async () => {
+    const one = await saveItem({ originalUrl: 'https://example.com/1', title: 'One' }, testDb);
+    const two = await saveItem({ originalUrl: 'https://example.com/2', title: 'Two' }, testDb);
+    const three = await saveItem({ originalUrl: 'https://example.com/3', title: 'Three' }, testDb);
+    await testDb.tags.add({ id: 'tag-x', name: 'x', normalisedName: 'x', createdAt: 1 });
+    await testDb.collections.add({
+      id: 'coll-x',
+      name: 'Keep',
+      normalisedName: 'keep',
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await testDb.itemTags.add({ itemId: one.itemId, tagId: 'tag-x', origin: 'manual', createdAt: 1 });
+    await testDb.itemTags.add({ itemId: three.itemId, tagId: 'tag-x', origin: 'manual', createdAt: 1 });
+    await testDb.itemCollections.add({ itemId: two.itemId, collectionId: 'coll-x', createdAt: 1 });
+
+    const deleted = await deleteItems([one.itemId, two.itemId, one.itemId, 'missing'], testDb);
+    expect(deleted).toBe(2);
+    expect((await listAllItems(testDb)).map((i) => i.title)).toEqual(['Three']);
+    // No orphaned join rows for deleted items; survivor's links intact.
+    expect(await testDb.itemTags.where('itemId').equals(one.itemId).count()).toBe(0);
+    expect(await testDb.itemCollections.where('itemId').equals(two.itemId).count()).toBe(0);
+    expect(await testDb.itemTags.where('itemId').equals(three.itemId).count()).toBe(1);
+    // The collection itself is not deleted with its items.
+    expect(await testDb.collections.count()).toBe(1);
   });
 });
 
