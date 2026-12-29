@@ -8,6 +8,20 @@ _Last updated: 2026-12-29 (Phase 2.1.1 completion)_
 user review.** Phase 3 has **not** started and must not start without
 explicit authorization. Phases 1–2.1 remain complete (see Git below).
 
+## Git integration into main (2026-12-29)
+
+All completed phases are now integrated into `main`. The feature branches
+formed a single linear ancestry chain
+(`8ef421b` initial → `c4b5925` Phase 0 docs → Phase 1 → Phase 2 → 2.1 →
+2.1.1), so integration was a **fast-forward merge** of
+`feature/phase-2.1.1-shortcut-tagging` into `main` — no squash, no rebase,
+no force-push, no conflicts, every original commit preserved. Integrated
+tip before this docs record: `c77be74`. Verified from `main` after the
+merge: typecheck/lint clean, **90/90 tests**, production build succeeds,
+manifest/entry points intact (79 files changed vs the original
+`origin/main`). Feature branches remain on the remote untouched. Phase 3
+should branch from this integrated `main` when authorized.
+
 ## Phase 2.1.1 implementation summary
 
 - **Root cause:** the `commands.onCommand` handler saved the tab and
@@ -169,15 +183,18 @@ unpacked via `chrome://extensions`).
 
 ## Git
 
-- Branch: `feature/phase-2.1.1-shortcut-tagging` (from
-  `feature/phase-2.1-library-ux`; Task B continued on this branch rather
-  than duplicating it)
-- Commits: `55420a3` shortcut tagging fix · `1ede57e` responsive
-  navigation · docs commit recording both. Prior: `30401aa` thumbnails ·
-  `426885f` bulk deletion · `b4832ce` save-time tagging (Phase 2.1).
-- Push status: this branch is pushed to `origin` after the docs commit;
-  the phase report records the verified `ls-remote` result. Remote `main`
-  untouched; prompt pack git-ignored/unstaged.
+- **Current branch: `main`** — all completed phases integrated by
+  fast-forward merge (see integration note at top). Integrated tip:
+  `c77be74`; this HANDOFF update is a follow-up docs commit on `main`.
+- Feature branches (all retained, none deleted): `feature/phase-1-foundation`
+  (`2e8778f`) · `feature/phase-2-organization` (`5187cc7`) ·
+  `feature/phase-2.1-library-ux` (`015d562`) ·
+  `feature/phase-2.1.1-shortcut-tagging` (`c77be74`, same tip as integrated main).
+- Phase commits on main: `8c19f93` Phase 1 · `5337de0` Phase 2 ·
+  `30401aa`/`426885f`/`b4832ce` Phase 2.1 ·
+  `55420a3` shortcut tagging · `1ede57e` responsive navigation.
+- Push status: `main` pushed fast-forward (`8ef421b..c77be74`, then this
+  docs commit) and verified via `ls-remote`; prompt pack git-ignored/unstaged.
 
 ## Known limitations
 
@@ -219,7 +236,8 @@ unpacked via `chrome://extensions`).
 
 ## Recommended next steps
 
-1. User reviews Phase 2.1.1 + does the manual Chrome pass above.
+1. User reviews the integrated `main` + does the manual Chrome pass above.
 2. On explicit authorization only: Phase 3 (complete dashboard, MiniSearch
    search, filters/sorting, full editing incl. tag rename UI, watch
-   statuses, notes) on `feature/phase-3-dashboard`.
+   statuses, notes) on `feature/phase-3-dashboard`, branched from current
+   `main`.
