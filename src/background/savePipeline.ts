@@ -193,6 +193,25 @@ export async function saveLinkUrl(
   });
 }
 
+/**
+ * Opens the dashboard tagging interface for a just-saved item (Phase 2.1.1
+ * keyboard-shortcut flow). Chrome cannot programmatically open the action
+ * popup from the worker, so the tagging UI lives on the dashboard page
+ * (`?itemId=&tagging=1` auto-opens it). Callers invoke this ONLY after a
+ * confirmed save/duplicate result; a failure to open the page is swallowed
+ * here — the item stays saved and suggestions remain in Organize.
+ */
+export async function openTaggingPage(itemId: string): Promise<void> {
+  try {
+    const base = chrome.runtime.getURL('src/dashboard/index.html');
+    await chrome.tabs.create({
+      url: `${base}?itemId=${encodeURIComponent(itemId)}&tagging=1`,
+    });
+  } catch {
+    // Item is already persisted; tagging stays available in Organize.
+  }
+}
+
 /** Confirmed failures on worker-initiated paths (no calling UI) surface by
  * opening the dashboard with a transient save-error notice (§6.5). */
 export async function openDashboardWithError(message: string): Promise<void> {

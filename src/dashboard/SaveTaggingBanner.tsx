@@ -1,0 +1,147 @@
+import { useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { CheckCircle2, X } from 'lucide-react';
+import { Button } from '../components/ui/button';
+import TagSuggestionPicker from '../components/TagSuggestionPicker';
+import { useItem, usePreferences } from '../hooks/useItems';
+import { tagsForItem, assignTagByName } from '../db/services/tags';
+import { suggestTags } from '../services/tags/suggestTags';
+import { normaliseNameKey } from '../utils/text';
+
+interface SaveTaggingBannerProps {
+  itemId: string;
+  onClose: () => void;
+}
+
+/**
+ * Tagging interface opened after a keyboard-shortcut save (Phase 2.1.1).
+ * The item is already persisted when this appears; selecting/applying tags
+ * is optional and closing (or skipping) never undoes the save. Suggestions
+ * remain available later in the dashboard Organize panel.
+ */
+export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBannerProps) {
+  const item = useItem(itemId);
+  const preferences = usePreferences();
+  const assignedTags = useLiveQuery(() => tagsForItem(itemId), [itemId]);
+  const [selectedState, setSelectedState] = useState<string[] | null>(null);
+  const [appliedNames, setAppliedNames] = useState<string[] | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
+
+  const suggestions = useMemo(() => {
+    if (!item || !assignedTags || preferences?.smartTagsEnabled === false) return [];
+    return suggestTags({
+      title: item.title,
+      description: item.description,
+      creator: item.creator,
+      sourceName: item.sourceName,
+      contentType: item.contentType,
+      existingTagNames: assignedTags.map((tag) => tag.name),
+    });
+  }, [item, assignedTags, preferences]);
+
+  // Default selection: all suggestions (Phase 2.1 popup behaviour).
+  const selectedKeys =
+    selectedState ?? suggestions.map((tag) => normaliseNameKey(tag));
+
+  const handleToggle = (tag: string) => {
+    const key = normaliseNameKey(tag);
+    setSelectedState(
+      selectedKeys.includes(key)
+        ? selectedKeys.filter((existing) => existing !== key)
+        : [...selectedKeys, key],
+    );
+  };
+
+  const handleAddSelected = async () => {
+    if (!item) return;
+    const selectedDisplays = suggestions.filter((tag) =>
+      selectedKeys.includes(normaliseNameKey(tag)),
+    );
+    if (selectedDisplays.length === 0) return;
+    setApplying(true);
+    setApplyError(null);
+    try {
+      await Promise.all(
+        selectedDisplays.map((tag) => assignTagByName(item.id, tag, 'suggested')),
+      );
+      setAppliedNames(selectedDisplays);
+    } catch {
+      setApplyError(
+        'Tags could not be added — the video is still saved. You can retry or use Organize below.',
+      );
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Add tags to the saved video"
+      className="mb-4 rounded-lg border border-primary/40 bg-accent/40 p-4"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold">Saved — add tags?</h3>
+          {item && (
+            <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">{item.title}</p>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label="Close tagging"
+          onClick={onClose}
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      </div>
+
+      {!item ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Saved — loading tag suggestions…
+        </p>
+      ) : appliedNames ? (
+        <div className="mt-3 space-y-2">
+          <p className="flex items-center gap-2 text-sm text-green-700" role="status">
+            <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+            Added tags: {appliedNames.join(', ')}
+          </p>
+          <Button type="button" size="sm" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      ) : suggestions.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          No tag suggestions for this video. It is saved in your library.
+        </p>
+      ) : (
+        <div className="mt-3 space-y-3">
+          <TagSuggestionPicker
+            suggestions={suggestions}
+            selectedKeys={selectedKeys}
+            onToggle={handleToggle}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={applying || selectedKeys.length === 0}
+              onClick={() => void handleAddSelected()}
+            >
+              {applying ? 'Adding…' : 'Add selected tags'}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+              Skip
+            </Button>
+          </div>
+          {applyError && (
+            <p className="text-sm text-destructive" role="alert">
+              {applyError}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

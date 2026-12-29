@@ -5,7 +5,6 @@ import {
   BookmarkPlus,
   CheckCircle2,
   ExternalLink,
-  Check,
   Library,
   Loader2,
   RefreshCw,
@@ -13,6 +12,7 @@ import {
   Search,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import TagSuggestionPicker from '../components/TagSuggestionPicker';
 import { useItem, usePreferences, useRecentItems } from '../hooks/useItems';
 import { useSaveRequest } from '../hooks/useSaveRequest';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
@@ -268,27 +268,11 @@ export default function PopupApp() {
             <p className="text-xs font-medium text-muted-foreground">
               Suggested tags
             </p>
-            <div className="flex flex-wrap gap-1">
-              {suggestions.map((tag) => {
-                const selected = selectedKeys.includes(normaliseNameKey(tag));
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleToggleSuggestion(tag)}
-                    className={
-                      selected
-                        ? 'inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground'
-                        : 'inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground'
-                    }
-                  >
-                    {selected && <Check className="size-3" aria-hidden />}
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
+            <TagSuggestionPicker
+              suggestions={suggestions}
+              selectedKeys={selectedKeys}
+              onToggle={handleToggleSuggestion}
+            />
             <div className="flex gap-2">
               <Button
                 type="button"

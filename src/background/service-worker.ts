@@ -8,6 +8,7 @@ import { createId } from '../utils/id';
 import {
   handleMetadataMessage,
   openDashboardWithError,
+  openTaggingPage,
   saveActiveTab,
   saveLinkUrl,
 } from './savePipeline';
@@ -52,6 +53,11 @@ chrome.commands.onCommand.addListener((command) => {
     const result = await saveActiveTab(tab.id, createId(), 'keyboard');
     if (result.status === 'error') {
       await openDashboardWithError(result.message);
+    } else {
+      // Confirmed persistence (saved or duplicate): open the tagging
+      // interface for that item. The item stays saved even if opening
+      // the page fails (openTaggingPage swallows tab-creation errors).
+      await openTaggingPage(result.itemId);
     }
   })();
 });

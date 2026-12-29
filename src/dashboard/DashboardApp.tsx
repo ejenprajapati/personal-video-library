@@ -11,6 +11,7 @@ import {
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import OrganizePanel from './OrganizePanel';
+import SaveTaggingBanner from './SaveTaggingBanner';
 import ItemThumbnail from '../components/ItemThumbnail';
 import {
   useAllItems,
@@ -64,6 +65,11 @@ export default function DashboardApp() {
   const [saveError, setSaveError] = useState<string | null>(() =>
     initialParam('saveError'),
   );
+  // Keyboard-shortcut save deep link: ?itemId=<id>&tagging=1 opens the
+  // save-time tagging banner for the just-saved item (Phase 2.1.1).
+  const [taggingItemId, setTaggingItemId] = useState<string | null>(() =>
+    initialParam('tagging') === '1' ? initialParam('itemId') : null,
+  );
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [manualUrl, setManualUrl] = useState('');
   const [manualTitle, setManualTitle] = useState('');
@@ -92,10 +98,11 @@ export default function DashboardApp() {
 
   // Focus/error deep links are consumed once, then cleaned from the URL.
   useEffect(() => {
-    if (initialParam('itemId') || initialParam('saveError')) {
+    if (initialParam('itemId') || initialParam('saveError') || initialParam('tagging')) {
       const cleaned = new URL(globalThis.location.href);
       cleaned.searchParams.delete('itemId');
       cleaned.searchParams.delete('saveError');
+      cleaned.searchParams.delete('tagging');
       globalThis.history.replaceState(null, '', cleaned.toString());
     }
   }, []);
@@ -569,6 +576,13 @@ export default function DashboardApp() {
       </aside>
 
       <main className="min-w-0 flex-1 p-6">
+        {taggingItemId && (
+          <SaveTaggingBanner
+            key={taggingItemId}
+            itemId={taggingItemId}
+            onClose={() => setTaggingItemId(null)}
+          />
+        )}
         {saveError && (
           <div
             role="alert"
