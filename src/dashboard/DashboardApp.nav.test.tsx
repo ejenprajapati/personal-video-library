@@ -4,6 +4,7 @@ import DashboardApp from './DashboardApp';
 import { db } from '../db/database';
 import { saveItem } from '../db/services/items';
 import { createCollection, setItemCollection } from '../db/services/collections';
+import { updatePreferences } from '../db/services/preferences';
 
 /**
  * Responsive navigation regressions (Phase 2.1.1 Task B). jsdom has no
@@ -42,6 +43,7 @@ function installMatchMedia() {
 
 async function seed() {
   await Promise.all(db.tables.map((t) => t.clear()));
+  await updatePreferences({ sidebarCollapsed: false, theme: 'system', viewMode: 'grid' });
   const item = await saveItem({
     originalUrl: 'https://www.youtube.com/watch?v=nav123',
     title: 'Nav Video',

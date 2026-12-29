@@ -29,7 +29,12 @@ import { Input } from '../components/ui/input';
 import OrganizePanel from './OrganizePanel';
 import ThemeSelector from '../components/ThemeSelector';
 import { useApplyTheme } from '../hooks/useTheme';
-import type { ThemePreference } from '../types/entities';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { useLibrarySearch } from '../hooks/useLibrarySearch';
+import type { LibraryFilters, LibrarySort } from '../services/search/types';
+import EditSavedItemDialog from './EditSavedItemDialog';
+import SavedItemListView from './SavedItemListView';
+import type { SavedItem, ThemePreference } from '../types/entities';
 import SaveTaggingBanner from './SaveTaggingBanner';
 import ItemThumbnail from '../components/ItemThumbnail';
 import {
@@ -157,6 +162,20 @@ export default function DashboardApp() {
   const bulkActive = bulkState.scope === bulkScopeKey && bulkState.active;
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
+  // Phase 3: search, filtering, sorting, view preference, edit dialog.
+  const [searchText, setSearchText] = useState('');
+  const debouncedSearch = useDebouncedValue(searchText, 180);
+  const [filters, setFilters] = useState<LibraryFilters>({});
+  const [sort, setSort] = useState<LibrarySort>('recently-added');
+  const [viewModeOverride, setViewModeOverride] = useState<'grid' | 'list' | null>(null);
+  const viewMode = viewModeOverride ?? preferences?.viewMode ?? 'grid';
+  const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
+
+  const setDashboardViewMode = (next: 'grid' | 'list') => {
+    setViewModeOverride(next);
+    void updatePreferences({ viewMode: next }).catch(() => undefined);
+  };
+
   // Focus/error deep links are consumed once, then cleaned from the URL.
   useEffect(() => {
     if (initialParam('itemId') || initialParam('saveError') || initialParam('tagging')) {
@@ -210,7 +229,7 @@ export default function DashboardApp() {
     return set;
   }, [collectionAssignments, selection]);
 
-  const visibleItems = useMemo(() => {
+  const visibleItemsBeforeSearch = useMemo(() => {
     if (selection.kind === 'series') return seriesEpisodes ?? [];
     const all = items ?? [];
     if (selection.kind === 'source') {
@@ -221,6 +240,51 @@ export default function DashboardApp() {
     }
     return all;
   }, [items, selection, collectionItemIds, seriesEpisodes]);
+
+  // Phase 3: search and filters compose inside the current section scope.
+  const sectionFilters = useMemo<LibraryFilters>(() => {
+    const base: LibraryFilters = { ...filters };
+    if (selection.kind === 'source') {
+      base.sourceKey = selection.key;
+    }
+    if (selection.kind === 'collection') {
+      base.collectionId = selection.id;
+    }
+    if (selection.kind === 'series') {
+      // The snapshot already scopes series view in visibleItems; retain
+      // series episodes by filtering with an impossible/known source below.
+    }
+    return base;
+  }, [filters, selection]);
+
+  const searchRefreshKey = useMemo(
+    () => (items ?? []).reduce((key, item) => key + item.updatedAt + item.createdAt, 0),
+    [items],
+  );
+  const librarySearch = useLibrarySearch(debouncedSearch, sectionFilters, sort, searchRefreshKey);
+  const visibleItems = useMemo(() => {
+    const hasSearchOrFilter =
+      Boolean(debouncedSearch.trim()) ||
+      Object.values(sectionFilters).some((value) => value !== undefined);
+
+    let scoped = visibleItemsBeforeSearch;
+    if (selection.kind === 'series') {
+      scoped = visibleItemsBeforeSearch.filter((item) => item.seriesId === selection.id);
+    }
+
+    if (!hasSearchOrFilter) {
+      // Snapshot-loading is not a prerequisite for browsing/empty states.
+      return [...scoped].sort((a, b) => {
+        if (sort === 'oldest-added') return a.createdAt - b.createdAt;
+        if (sort === 'alphabetical') return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+        if (sort === 'recently-updated') return b.updatedAt - a.updatedAt;
+        return b.createdAt - a.createdAt;
+      });
+    }
+
+    const resultIds = new Set(librarySearch.items.map((item) => item.id));
+    return scoped.filter((item) => resultIds.has(item.id));
+  }, [debouncedSearch, sectionFilters, selection, visibleItemsBeforeSearch, librarySearch.items, sort]);
 
   const visibleIds = useMemo(() => visibleItems.map((item) => item.id), [visibleItems]);
   const visibleIdSet = useMemo(() => new Set(visibleIds), [visibleIds]);
@@ -476,6 +540,41 @@ export default function DashboardApp() {
                 </>
               )}
             </button>
+          </div>
+
+          <div>
+            {!collapsed && (
+              <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Library views
+              </h2>
+            )}
+            {[
+              { key: 'recent', label: 'Recently Saved', Icon: LayoutGrid, status: undefined, archived: undefined },
+              { key: 'want', label: 'Want to Watch', Icon: SlidersHorizontal, status: 'want-to-watch', archived: false },
+              { key: 'watching', label: 'Watching', Icon: Tv, status: 'watching', archived: false },
+              { key: 'completed', label: 'Completed', Icon: LayoutGrid, status: 'completed', archived: false },
+              { key: 'archived', label: 'Archived', Icon: Folder, status: undefined, archived: true },
+            ].map(({ key, label, Icon, status, archived }) => (
+              <button
+                key={key}
+                type="button"
+                aria-label={collapsed ? label : undefined}
+                onClick={() => {
+                  setFilters((current) => ({
+                    ...current,
+                    watchStatus: status,
+                    archived,
+                  }));
+                  if (key === 'recent') setSort('recently-added');
+                  handleNavigate({ kind: 'all' });
+                }}
+                className={navButtonClass(false, collapsed)}
+                {...railTooltipProps(collapsed, label)}
+              >
+                <Icon className="size-5 shrink-0" aria-hidden />
+                {!collapsed && <span>{label}</span>}
+              </button>
+            ))}
           </div>
 
           <div>
@@ -871,6 +970,175 @@ export default function DashboardApp() {
           )}
         </div>
 
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <label className="relative min-w-52 flex-1 sm:max-w-md">
+            <span className="sr-only">Search library</span>
+            <Input
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              placeholder="Search title, tags, source, collection, series…"
+              aria-label="Search library"
+              className="pr-3"
+            />
+          </label>
+          <select
+            aria-label="Filter content type"
+            value={filters.contentType ?? ''}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                contentType: event.target.value || undefined,
+              }))
+            }
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">All types</option>
+            {['video', 'movie', 'tv-series', 'anime', 'playlist', 'other'].map((value) => (
+              <option key={value} value={value}>{value}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter source"
+            value={filters.sourceKey ?? ''}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                sourceKey: event.target.value || undefined,
+              }))
+            }
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">All sources</option>
+            {sources.map((source) => (
+              <option key={source.key} value={source.key}>{source.name}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter collection"
+            value={filters.collectionId ?? ''}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                collectionId: event.target.value || undefined,
+              }))
+            }
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">All collections</option>
+            {(collections ?? []).map((collection) => (
+              <option key={collection.id} value={collection.id}>{collection.name}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter watch status"
+            value={filters.watchStatus ?? ''}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                watchStatus: event.target.value || undefined,
+                archived: event.target.value ? undefined : current.archived,
+              }))
+            }
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">All statuses</option>
+            {['want-to-watch', 'watching', 'completed', 'skipped'].map((value) => (
+              <option key={value} value={value}>{value.replaceAll('-', ' ')}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter tag"
+            value={filters.tagId ?? ''}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                tagId: event.target.value || undefined,
+              }))
+            }
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">All tags</option>
+            {[...(new Map((tagAssignments ?? []).map((assignment) => [assignment.tag.id, assignment.tag])).values())]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((tag) => (
+                <option key={tag.id} value={tag.id}>{tag.name}</option>
+              ))}
+          </select>
+          <select
+            aria-label="Sort saved items"
+            value={sort}
+            onChange={(event) => setSort(event.target.value as LibrarySort)}
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="recently-added">Recently added</option>
+            <option value="oldest-added">Oldest added</option>
+            <option value="alphabetical">Alphabetical</option>
+            <option value="recently-updated">Recently updated</option>
+          </select>
+          <div className="flex flex-wrap items-center gap-1">
+            <label className="text-xs text-muted-foreground">
+              From
+              <Input
+                aria-label="Saved date from"
+                type="date"
+                className="ml-1 h-9 w-36"
+                value={filters.dateFrom ? new Date(filters.dateFrom).toISOString().slice(0, 10) : ''}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    dateFrom: event.target.value
+                      ? new Date(`${event.target.value}T00:00:00`).getTime()
+                      : undefined,
+                  }))
+                }
+              />
+            </label>
+            <label className="text-xs text-muted-foreground">
+              To
+              <Input
+                aria-label="Saved date to"
+                type="date"
+                className="ml-1 h-9 w-36"
+                value={filters.dateTo ? new Date(filters.dateTo).toISOString().slice(0, 10) : ''}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    dateTo: event.target.value
+                      ? new Date(`${event.target.value}T23:59:59.999`).getTime()
+                      : undefined,
+                  }))
+                }
+              />
+            </label>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="icon"
+              variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+              aria-label="Grid view"
+              aria-pressed={viewMode === 'grid'}
+              onClick={() => setDashboardViewMode('grid')}
+            >
+              <LayoutGrid className="size-4" aria-hidden />
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+              aria-label="List view"
+              aria-pressed={viewMode === 'list'}
+              onClick={() => setDashboardViewMode('list')}
+            >
+              <Menu className="size-4" aria-hidden />
+            </Button>
+          </div>
+        </div>
+
+        {librarySearch.loading && isLoading && (
+          <p className="mt-2 text-xs text-muted-foreground">Loading library…</p>
+        )}
+
         {bulkActive && (
           <div className="mt-3 flex items-center gap-4 rounded-md border border-border p-3">
             <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -912,6 +1180,19 @@ export default function DashboardApp() {
               in the sidebar.
             </p>
           </div>
+        ) : viewMode === 'list' ? (
+          <SavedItemListView
+            items={visibleItems}
+            tagNamesByItem={tagsByItem}
+            collectionNamesByItem={collectionsByItem}
+            onOpen={(item) => {
+              if (parseHttpUrl(item.originalUrl)) {
+                window.open(item.originalUrl, '_blank', 'noopener,noreferrer');
+              }
+            }}
+            onEdit={(item) => setEditingItem(item)}
+            onDelete={(item) => void handleDelete(item.id, item.title)}
+          />
         ) : (
           <ul className="mt-6 grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {visibleItems.map((item) => {
@@ -998,6 +1279,13 @@ export default function DashboardApp() {
                     <Button
                       size="sm"
                       variant="ghost"
+                      onClick={() => setEditingItem(item)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
                       onClick={() => void handleDelete(item.id, item.title)}
                       aria-label={`Delete ${item.title}`}
                     >
@@ -1010,6 +1298,14 @@ export default function DashboardApp() {
           </ul>
         )}
         </main>
+        {editingItem && (
+          <EditSavedItemDialog
+            key={editingItem.id}
+            item={editingItem}
+            open={Boolean(editingItem)}
+            onClose={() => setEditingItem(null)}
+          />
+        )}
       </div>
 
       {effectiveCollapsed && railTooltip && (

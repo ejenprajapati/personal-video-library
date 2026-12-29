@@ -54,6 +54,9 @@ export interface UpdateItemPatch {
   watchStatus?: WatchStatus;
   isArchived?: boolean;
   notes?: string;
+  seriesId?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
 }
 
 function sanitiseDuration(value: number | undefined): number | undefined {
@@ -215,6 +218,11 @@ export async function updateItem(
       watchStatus: patch.watchStatus ?? existing.watchStatus,
       isArchived: patch.isArchived ?? existing.isArchived,
       notes: patch.notes !== undefined ? cleanText(patch.notes) : existing.notes,
+      seriesId: patch.seriesId !== undefined ? patch.seriesId : existing.seriesId,
+      seasonNumber:
+        patch.seasonNumber !== undefined ? patch.seasonNumber : existing.seasonNumber,
+      episodeNumber:
+        patch.episodeNumber !== undefined ? patch.episodeNumber : existing.episodeNumber,
       updatedAt: Date.now(),
     };
     await database.items.put(updated);
