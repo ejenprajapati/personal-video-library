@@ -80,9 +80,14 @@ complete, pending user review.** No later development phase was started.
 
 ## Git
 
-- Branch: `feature/phase-2.3-content-classification`
+- Corrected feature branch name: `feature/phase-3.1-content-classification`
+  (the implementation branch was previously published as
+  `feature/phase-2.3-content-classification`; it was renamed locally and
+  mirrored with the requested name, preserving the same commits and tip).
 - Implementation commit: `1f35daa`
-- Push status: pending after this handoff commit.
+- Docs commit: `e31920b`
+- Push status: requested branch and implementation tip are pushed; the old
+  published branch remains available and has not been deleted.
 
 ## Next phase
 

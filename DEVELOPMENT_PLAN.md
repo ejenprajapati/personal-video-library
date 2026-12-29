@@ -17,7 +17,7 @@
 | 2.1 | UX Completion and Library Management | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1 on 2026-12-29 (enhancement phase; Phase 3 unchanged) |
 | 2.1.1 | Keyboard Shortcut Save-Time Tagging Fix | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1.1 on 2026-12-29 (narrow fix; Phase 3 unchanged) |
 | 2.2 | Dark Mode and GitHub Project Documentation | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.2 on 2026-12-29 (based on integrated `main`) |
-| 2.3 | Intelligent Content Detection and Library Classification | ✅ Complete — see `HANDOFF.md` |
+| 3.1 | Intelligent Content Detection and Library Classification | ✅ Complete — see `HANDOFF.md` (branch renamed to `feature/phase-3.1-content-classification`) |
 | 3 | Library Dashboard, Search, and Filtering | ✅ Complete — see `HANDOFF.md` | Phase 2 accepted; Q2 (MiniSearch) approved |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ☐ Not started | Phase 4 accepted; Q10 clarified |
