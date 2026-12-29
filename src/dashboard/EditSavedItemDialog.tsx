@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ContentType, SavedItem, WatchStatus } from '../types/entities';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { updateItem } from '../db/services/items';
+import { reclassifyItem, updateItem } from '../db/services/items';
 
 interface EditSavedItemDialogProps {
   item: SavedItem;
@@ -10,7 +10,7 @@ interface EditSavedItemDialogProps {
   onClose: () => void;
 }
 
-const CONTENT_TYPES: ContentType[] = ['video', 'movie', 'tv-series', 'anime', 'playlist', 'other'];
+const CONTENT_TYPES: ContentType[] = ['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'];
 const WATCH_STATUSES: WatchStatus[] = ['want-to-watch', 'watching', 'completed', 'skipped'];
 
 export default function EditSavedItemDialog({
@@ -25,7 +25,9 @@ export default function EditSavedItemDialog({
   const [durationSeconds, setDurationSeconds] = useState(
     item.durationSeconds !== undefined ? String(item.durationSeconds) : '',
   );
-  const [contentType, setContentType] = useState<ContentType>(item.contentType);
+  const [contentType, setContentType] = useState<ContentType>(
+    item.contentType === 'other' ? 'bookmark' : item.contentType,
+  );
   const [watchStatus, setWatchStatus] = useState<WatchStatus>(item.watchStatus);
   const [notes, setNotes] = useState(item.notes ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -46,13 +48,20 @@ export default function EditSavedItemDialog({
       return;
     }
     try {
+      if (contentType !== item.contentType) {
+        const incompatible = Boolean(item.seriesId && contentType !== 'tv-series' && contentType !== 'anime');
+        if (incompatible && !window.confirm('This item belongs to a series. Reclassifying it will detach it from the series. Continue?')) {
+          setError('Content type change cancelled. The item and its series relationship were preserved.');
+          return;
+        }
+        await reclassifyItem(item.id, contentType, incompatible);
+      }
       await updateItem(item.id, {
         title,
         description,
         thumbnailUrl,
         creator,
         durationSeconds: parsedDuration,
-        contentType,
         watchStatus,
         notes,
       });

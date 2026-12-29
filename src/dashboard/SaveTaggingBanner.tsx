@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button';
 import TagSuggestionPicker from '../components/TagSuggestionPicker';
 import { useItem, usePreferences } from '../hooks/useItems';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
+import { reclassifyItem } from '../db/services/items';
 import { suggestTags } from '../services/tags/suggestTags';
 import { normaliseNameKey } from '../utils/text';
 
@@ -27,6 +28,10 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
   const [appliedNames, setAppliedNames] = useState<string[] | null>(null);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [classificationChoice, setClassificationChoice] = useState<
+    'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
+  >(null);
+  const [classificationApplied, setClassificationApplied] = useState(false);
 
   const suggestions = useMemo(() => {
     if (!item || !assignedTags || preferences?.smartTagsEnabled === false) return [];
@@ -43,6 +48,10 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
   // Default selection: all suggestions (Phase 2.1 popup behaviour).
   const selectedKeys =
     selectedState ?? suggestions.map((tag) => normaliseNameKey(tag));
+
+  const lowConfidence = item?.classificationConfidence === 'low';
+  const suggestedType = item?.contentType === 'other' ? 'bookmark' : item?.contentType;
+  const classificationTypes = ['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'] as const;
 
   const handleToggle = (tag: string) => {
     const key = normaliseNameKey(tag);
@@ -75,6 +84,16 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
     }
   };
 
+  const handleConfirmClassification = async () => {
+    if (!item || !classificationChoice) return;
+    try {
+      await reclassifyItem(item.id, classificationChoice, Boolean(item.seriesId));
+      setClassificationApplied(true);
+    } catch {
+      setApplyError('Type could not be changed. The saved item remains in your library.');
+    }
+  };
+
   return (
     <section
       aria-label="Add tags to the saved video"
@@ -96,6 +115,36 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
           <X className="size-4" aria-hidden />
         </button>
       </div>
+
+      {lowConfidence && !classificationApplied && (
+        <div className="mt-3 space-y-2 rounded-md border border-border p-3">
+          <p className="text-sm font-medium">What are you saving?</p>
+          {suggestedType && (
+            <p className="text-xs text-muted-foreground">Suggested: {suggestedType}</p>
+          )}
+          <label className="block text-sm">
+            <span className="sr-only">Content type</span>
+            <select
+              aria-label="Content type"
+              value={classificationChoice ?? suggestedType ?? 'bookmark'}
+              onChange={(event) => setClassificationChoice(event.target.value as typeof classificationTypes[number])}
+              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+            >
+              {classificationTypes.map((type) => (
+                <option key={type} value={type}>{type.replaceAll('-', ' ')}</option>
+              ))}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <Button type="button" size="sm" onClick={() => void handleConfirmClassification()}>
+              Confirm
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setClassificationApplied(true)}>
+              Skip
+            </Button>
+          </div>
+        </div>
+      )}
 
       {!item ? (
         <p className="mt-2 text-sm text-muted-foreground">

@@ -68,7 +68,10 @@ export function applyLibraryFilters(
 ): SearchItemContext[] {
   return contexts.filter(({ item, tagIds, collectionIds }) => {
     if (filters.sourceKey && item.sourceKey !== filters.sourceKey) return false;
-    if (filters.contentType && item.contentType !== filters.contentType) return false;
+    if (filters.contentType) {
+      const effectiveType = item.contentType === 'other' ? 'bookmark' : item.contentType;
+      if (effectiveType !== filters.contentType) return false;
+    }
     if (filters.collectionId && !collectionIds.includes(filters.collectionId)) return false;
     if (filters.tagId && !tagIds.includes(filters.tagId)) return false;
     if (filters.watchStatus && item.watchStatus !== filters.watchStatus) return false;

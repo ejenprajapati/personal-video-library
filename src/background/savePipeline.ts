@@ -149,6 +149,12 @@ export async function saveActiveTab(
     creator: metadata.creator,
     durationSeconds: metadata.durationSeconds,
     contentTypeHint: metadata.contentTypeHint,
+    classificationConfidence: metadata.classificationConfidence,
+    classificationReasons: metadata.classificationReasons,
+    seriesName: metadata.seriesName,
+    seasonNumber: metadata.seasonNumber,
+    episodeNumber: metadata.episodeNumber,
+    releaseYear: metadata.releaseYear,
     fromPage: true,
   }, refresh);
 }
@@ -189,6 +195,12 @@ export async function saveLinkUrl(
     creator: metadata.creator,
     durationSeconds: metadata.durationSeconds,
     contentTypeHint: metadata.contentTypeHint,
+    classificationConfidence: metadata.classificationConfidence,
+    classificationReasons: metadata.classificationReasons,
+    seriesName: metadata.seriesName,
+    seasonNumber: metadata.seasonNumber,
+    episodeNumber: metadata.episodeNumber,
+    releaseYear: metadata.releaseYear,
     fromPage: false,
   });
 }

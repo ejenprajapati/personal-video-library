@@ -1,0 +1,59 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createDatabase, type PersonalLibraryDatabase } from '../database';
+import { reclassifyItem, saveItem } from './items';
+
+let testDb: PersonalLibraryDatabase;
+beforeEach(() => {
+  testDb = createDatabase(`pvl-classification-${crypto.randomUUID()}`);
+});
+afterEach(async () => {
+  testDb.close();
+  await testDb.delete();
+});
+
+describe('Phase 2.3 content reclassification', () => {
+  it('saves low-confidence unknown URLs as bookmarks', async () => {
+    const result = await saveItem({
+      originalUrl: 'https://example.com/unknown-page',
+      title: 'About Example',
+      fromPage: false,
+      contentTypeHint: 'bookmark',
+      classificationConfidence: 'low',
+      classificationReasons: ['No reliable media signal'],
+    }, testDb);
+    expect(result.status).toBe('saved');
+    expect(result.item.contentType).toBe('bookmark');
+    expect(result.item.classificationConfidence).toBe('low');
+  });
+
+  it('reclassification changes type without creating a duplicate', async () => {
+    const saved = await saveItem({
+      originalUrl: 'https://example.com/uncertain',
+      title: 'Uncertain',
+      contentTypeHint: 'bookmark',
+    }, testDb);
+    const reclassified = await reclassifyItem(saved.itemId, 'movie', false, testDb);
+    expect(reclassified.contentType).toBe('movie');
+    expect(await testDb.items.count()).toBe(1);
+  });
+
+  it('requires confirmation before detaching a series-related item', async () => {
+    const saved = await saveItem({
+      originalUrl: 'https://example.com/episode',
+      title: 'Episode 1',
+    }, testDb);
+    await testDb.series.add({
+      id: 'series-1',
+      title: 'Series',
+      contentType: 'tv-series',
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await testDb.items.update(saved.itemId, { seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1 });
+    await expect(reclassifyItem(saved.itemId, 'bookmark', false, testDb)).rejects.toThrow(/Confirm series detachment/);
+    const detached = await reclassifyItem(saved.itemId, 'bookmark', true, testDb);
+    expect(detached.seriesId).toBeUndefined();
+    expect(detached.seasonNumber).toBeUndefined();
+    expect(detached.episodeNumber).toBeUndefined();
+  });
+});

@@ -38,6 +38,12 @@ export interface SaveItemInput {
   /** True when saved from a loaded page (popup/shortcut/page menu);
    * false for manual pasted URLs and context-menu link targets. */
   fromPage?: boolean;
+  classificationConfidence?: 'high' | 'medium' | 'low';
+  classificationReasons?: string[];
+  seriesName?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  releaseYear?: number;
 }
 
 export type SaveItemResult =
@@ -77,7 +83,7 @@ function resolveContentType(
     input.contentType ??
     input.contentTypeHint ??
     youtubeContentTypeHint(url) ??
-    (input.fromPage ? 'video' : 'other')
+    'bookmark'
   );
 }
 
@@ -113,6 +119,11 @@ export async function saveItem(
     watchStatus: input.watchStatus ?? 'want-to-watch',
     isArchived: input.isArchived ?? false,
     notes: cleanText(input.notes),
+    seasonNumber: input.seasonNumber,
+    episodeNumber: input.episodeNumber,
+    releaseYear: input.releaseYear,
+    classificationConfidence: input.classificationConfidence,
+    classificationReasons: input.classificationReasons,
     createdAt: now,
     updatedAt: now,
   };
@@ -237,6 +248,39 @@ export async function setWatchStatus(
   database: PersonalLibraryDatabase = defaultDb,
 ): Promise<SavedItem> {
   return updateItem(id, { watchStatus }, database);
+}
+
+export async function reclassifyItem(
+  id: string,
+  contentType: ContentType,
+  detachSeriesConfirmed = false,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem> {
+  const seriesCompatible = contentType === 'tv-series' || contentType === 'anime';
+  let result: SavedItem | undefined;
+  await database.transaction('rw', [database.items, database.series], async () => {
+    const item = await database.items.get(id);
+    if (!item) throw new Error('Saved item not found.');
+    if (item.seriesId && !seriesCompatible && !detachSeriesConfirmed) {
+      throw new Error('This item belongs to a series. Confirm series detachment before reclassifying it.');
+    }
+    const updated: SavedItem = {
+      ...item,
+      contentType,
+      classificationConfidence: 'high',
+      classificationReasons: ['User-confirmed content type'],
+      seriesId: item.seriesId && seriesCompatible ? item.seriesId : undefined,
+      seasonNumber:
+        item.seriesId && seriesCompatible ? item.seasonNumber : undefined,
+      episodeNumber:
+        item.seriesId && seriesCompatible ? item.episodeNumber : undefined,
+      updatedAt: Date.now(),
+    };
+    await database.items.put(updated);
+    result = updated;
+  });
+  if (!result) throw new Error('Saved item not found.');
+  return result;
 }
 
 export interface RefreshMetadataInput {

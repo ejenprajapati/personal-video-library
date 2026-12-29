@@ -40,6 +40,23 @@ describe('EditSavedItemDialog', () => {
     });
   });
 
+  it('allows reclassification to bookmark and exposes bookmark as a content type', async () => {
+    const saved = await saveItem({
+      originalUrl: 'https://example.com/page',
+      title: 'Page',
+      contentTypeHint: 'video',
+    });
+    render(<EditSavedItemDialog item={saved.item} open onClose={() => undefined} />);
+    const select = screen.getByRole('combobox', { name: 'Content type' });
+    expect(select.querySelector('option[value="bookmark"]')).toBeTruthy();
+    fireEvent.change(select, { target: { value: 'bookmark' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(async () => {
+      const item = await getItem(saved.itemId);
+      expect(item?.contentType).toBe('bookmark');
+    });
+  });
+
   it('rejects negative duration without writing', async () => {
     const saved = await saveItem({ originalUrl: 'https://example.com/duration', title: 'Duration' });
     render(<EditSavedItemDialog item={saved.item} open onClose={() => undefined} />);

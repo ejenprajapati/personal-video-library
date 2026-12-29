@@ -545,6 +545,46 @@ export default function DashboardApp() {
           <div>
             {!collapsed && (
               <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Library
+              </h2>
+            )}
+            {[
+              { value: 'video', label: 'Videos', Icon: LayoutGrid },
+              { value: 'movie', label: 'Movies', Icon: Folder },
+              { value: 'tv-series', label: 'TV Series', Icon: Tv },
+              { value: 'anime', label: 'Anime', Icon: Tv },
+              { value: 'playlist', label: 'Playlists', Icon: LayoutGrid },
+              { value: 'bookmark', label: 'Bookmarks', Icon: Folder },
+            ].map(({ value, label, Icon }) => (
+              <button
+                key={value}
+                type="button"
+                aria-label={collapsed ? label : undefined}
+                onClick={() => {
+                  setFilters((current) => ({ ...current, contentType: value }));
+                  handleNavigate({ kind: 'all' });
+                }}
+                className={navButtonClass(filters.contentType === value, collapsed)}
+                {...railTooltipProps(collapsed, label)}
+              >
+                <Icon className="size-5 shrink-0" aria-hidden />
+                {!collapsed && (
+                  <>
+                    <span>{label}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {(items ?? []).filter((item) =>
+                        (item.contentType === 'other' ? 'bookmark' : item.contentType) === value,
+                      ).length}
+                    </span>
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            {!collapsed && (
+              <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 Library views
               </h2>
             )}
@@ -993,7 +1033,7 @@ export default function DashboardApp() {
             className="h-9 rounded-md border border-input bg-background px-2 text-sm"
           >
             <option value="">All types</option>
-            {['video', 'movie', 'tv-series', 'anime', 'playlist', 'other'].map((value) => (
+            {['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'].map((value) => (
               <option key={value} value={value}>{value}</option>
             ))}
           </select>
@@ -1244,7 +1284,7 @@ export default function DashboardApp() {
                     </select>
                   </label>
                   <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
-                    {item.sourceName} · {item.contentType} ·{' '}
+                    {item.sourceName} · {(item.contentType === 'other' ? 'bookmark' : item.contentType)} ·{' '}
                     {new Date(item.createdAt).toLocaleDateString()}
                     {itemSeries
                       ? ` · ${itemSeries.title}${

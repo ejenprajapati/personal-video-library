@@ -43,7 +43,7 @@ export default function SavedItemListView({
           >
             <p className="line-clamp-1 text-sm font-medium">{item.title}</p>
             <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
-              {item.sourceName} · {item.contentType} · {item.watchStatus.replace('-', ' ')}
+              {item.sourceName} · {(item.contentType === 'other' ? 'bookmark' : item.contentType)} · {item.watchStatus.replace('-', ' ')}
               {tagNamesByItem.get(item.id)?.length
                 ? ` · ${tagNamesByItem.get(item.id)!.slice(0, 3).join(', ')}`
                 : ''}
