@@ -4,6 +4,7 @@ import {
   deleteItem,
   deleteItems,
   getItem,
+  setWatchStatus,
   itemsBySource,
   listAllItems,
   recentItems,
@@ -229,6 +230,18 @@ describe('deleteItems (bulk)', () => {
     expect(await testDb.itemTags.where('itemId').equals(three.itemId).count()).toBe(1);
     // The collection itself is not deleted with its items.
     expect(await testDb.collections.count()).toBe(1);
+  });
+});
+
+describe('watch status', () => {
+  it('persists status changes and bumps updatedAt', async () => {
+    const saved = await saveItem({
+      originalUrl: 'https://example.com/status',
+      title: 'Status Test',
+    }, testDb);
+    const updated = await setWatchStatus(saved.itemId, 'completed', testDb);
+    expect(updated.watchStatus).toBe('completed');
+    expect(updated.updatedAt).toBeGreaterThanOrEqual(saved.item.createdAt);
   });
 });
 

@@ -17,7 +17,7 @@
 | 2.1 | UX Completion and Library Management | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1 on 2026-12-29 (enhancement phase; Phase 3 unchanged) |
 | 2.1.1 | Keyboard Shortcut Save-Time Tagging Fix | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1.1 on 2026-12-29 (narrow fix; Phase 3 unchanged) |
 | 2.2 | Dark Mode and GitHub Project Documentation | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.2 on 2026-12-29 (based on integrated `main`) |
-| 3 | Library Dashboard, Search, and Filtering | ☐ Not started | Phase 2 accepted; Q2 (MiniSearch) approved |
+| 3 | Library Dashboard, Search, and Filtering | ✅ Complete — see `HANDOFF.md` | Phase 2 accepted; Q2 (MiniSearch) approved |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ☐ Not started | Phase 4 accepted; Q10 clarified |
 
@@ -353,6 +353,15 @@ Standard verification commands established in Phase 1 and used at every gate:
   not pre-built); MiniSearch AND-default surprise on multi-word queries
   (relaxation behaviour decided + tested in-phase); thumbnail latency making
   grid scroll janky (lazy loading + placeholders mitigate).
+
+## Phase 3 — Library Dashboard, Search, and Filtering ✅
+
+- **Dashboard:** complete sidebar views (All Saved, recently/want/watching/completed/archived, sources, collections, series), responsive controls, grid/list preference.
+- **Search:** MiniSearch snapshot, debounced case-insensitive partial/fuzzy matching, weighted title/series/tag/collection fields.
+- **Filtering/sorting:** source/type/collection/tag/status/archived/date predicates AND-composed with search; recently/oldest/alphabetical/recently-updated sorting.
+- **Editing:** dialog for title/description/thumbnail/creator/duration/content type/watch status/notes; direct card watch-status selector.
+- **Views:** reusable equal-height grid cards (existing Phase 2.1 refinement) plus compact list view; chunking not added prematurely—5k snapshot/benchmark test documents reasonable behavior.
+- **Verification:** 112 tests, typecheck/lint/build green; search/filter/sort unit and 5k-seed snapshot coverage.
 
 ## Phase 4 — Backup, Export, and Restoration
 
