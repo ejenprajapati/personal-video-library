@@ -5,13 +5,12 @@ import {
   BookmarkPlus,
   CheckCircle2,
   ExternalLink,
+  Check,
   Library,
   Loader2,
-  Plus,
   RefreshCw,
   RotateCcw,
   Search,
-  X,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { useItem, usePreferences, useRecentItems } from '../hooks/useItems';
@@ -45,10 +44,23 @@ export default function PopupApp() {
   const { state, run } = useSaveRequest();
   const recent = useRecentItems(5);
   const preferences = usePreferences();
-  const [dismissedState, setDismissedState] = useState<{
+  // Save-time tagging state (Phase 2.1), all scoped by itemId so a stale
+  // selection/applied/skipped state can never leak into the next save.
+  // Selection keys null means "all current suggestions selected" (default).
+  const [tagSelectionState, setTagSelectionState] = useState<{
+    itemId: string | null;
+    keys: string[] | null;
+  }>({ itemId: null, keys: null });
+  const [skippedItemId, setSkippedItemId] = useState<string | null>(null);
+  const [appliedState, setAppliedState] = useState<{
     itemId: string | null;
     names: string[];
   }>({ itemId: null, names: [] });
+  const [applyingItemId, setApplyingItemId] = useState<string | null>(null);
+  const [applyErrorState, setApplyErrorState] = useState<{
+    itemId: string | null;
+    message: string;
+  }>({ itemId: null, message: '' });
 
   const savedItemId =
     state.phase === 'saved' || state.phase === 'duplicate' ? state.itemId : null;
@@ -56,11 +68,6 @@ export default function PopupApp() {
   const assignedTags = useLiveQuery(
     async () => (savedItemId ? tagsForItem(savedItemId) : undefined),
     [savedItemId],
-  );
-
-  const dismissedSuggestions = useMemo(
-    () => (dismissedState.itemId === savedItemId ? dismissedState.names : []),
-    [dismissedState, savedItemId],
   );
 
   const suggestions = useMemo(() => {
@@ -74,8 +81,25 @@ export default function PopupApp() {
       sourceName: savedItem.sourceName,
       contentType: savedItem.contentType,
       existingTagNames: assignedTags.map((tag) => tag.name),
-    }).filter((tag) => !dismissedSuggestions.includes(normaliseNameKey(tag)));
-  }, [savedItem, assignedTags, preferences, dismissedSuggestions]);
+    });
+  }, [savedItem, assignedTags, preferences]);
+
+  const selectedKeys = useMemo(() => {
+    if (tagSelectionState.itemId === savedItemId && tagSelectionState.keys) {
+      return tagSelectionState.keys;
+    }
+    return suggestions.map((tag) => normaliseNameKey(tag));
+  }, [tagSelectionState, savedItemId, suggestions]);
+
+  const isSkippedForItem = savedItemId !== null && skippedItemId === savedItemId;
+  const appliedNames =
+    savedItemId !== null && appliedState.itemId === savedItemId
+      ? appliedState.names
+      : null;
+  const applyError =
+    savedItemId !== null && applyErrorState.itemId === savedItemId
+      ? applyErrorState.message
+      : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -118,15 +142,38 @@ export default function PopupApp() {
     [run],
   );
 
-  const handleAcceptSuggestion = useCallback(
-    (tag: string) => {
-      if (!savedItem) return;
-      void assignTagByName(savedItem.id, tag, 'suggested').catch(
-        () => undefined,
+  const handleToggleSuggestion = (tag: string) => {
+    const key = normaliseNameKey(tag);
+    const nextKeys = selectedKeys.includes(key)
+      ? selectedKeys.filter((existing) => existing !== key)
+      : [...selectedKeys, key];
+    setTagSelectionState({ itemId: savedItemId, keys: nextKeys });
+  };
+
+  const handleAddSelectedTags = async () => {
+    if (!savedItem || !savedItemId) return;
+    const selectedDisplays = suggestions.filter((tag) =>
+      selectedKeys.includes(normaliseNameKey(tag)),
+    );
+    if (selectedDisplays.length === 0) return;
+    setApplyingItemId(savedItemId);
+    setApplyErrorState({ itemId: savedItemId, message: '' });
+    try {
+      // The item is already persisted; a tagging failure here can never
+      // lose the save — it only leaves tags unapplied (retryable).
+      await Promise.all(
+        selectedDisplays.map((tag) => assignTagByName(savedItem.id, tag, 'suggested')),
       );
-    },
-    [savedItem],
-  );
+      setAppliedState({ itemId: savedItemId, names: selectedDisplays });
+    } catch {
+      setApplyErrorState({
+        itemId: savedItemId,
+        message: 'Tags could not be added — the video is still saved. Try again or use Organize in the library.',
+      });
+    } finally {
+      setApplyingItemId(null);
+    }
+  };
 
   const handleCheckLibrary = useCallback(async () => {
     if (!currentTab) return;
@@ -210,44 +257,63 @@ export default function PopupApp() {
             </button>
           </p>
         )}
-        {savedItemId && suggestions.length > 0 && (
-          <div className="space-y-1" aria-label="Suggested tags">
+        {savedItemId && appliedNames && (
+          <p className="flex items-center gap-2 text-sm text-green-700" role="status">
+            <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+            Added tags: {appliedNames.join(', ')}
+          </p>
+        )}
+        {savedItemId && !appliedNames && !isSkippedForItem && suggestions.length > 0 && (
+          <div className="space-y-2" aria-label="Suggested tags">
             <p className="text-xs font-medium text-muted-foreground">
               Suggested tags
             </p>
             <div className="flex flex-wrap gap-1">
-              {suggestions.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pl-2 pr-1 text-xs"
-                >
+              {suggestions.map((tag) => {
+                const selected = selectedKeys.includes(normaliseNameKey(tag));
+                return (
                   <button
+                    key={tag}
                     type="button"
-                    onClick={() => handleAcceptSuggestion(tag)}
-                    aria-label={`Accept tag ${tag}`}
-                    className="inline-flex items-center gap-0.5 font-medium"
-                  >
-                    <Plus className="size-3" aria-hidden />
-                    {tag}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Dismiss suggestion ${tag}`}
-                    onClick={() =>
-                      setDismissedState((current) => ({
-                        itemId: savedItemId,
-                        names: [
-                          ...(current.itemId === savedItemId ? current.names : []),
-                          normaliseNameKey(tag),
-                        ],
-                      }))
+                    aria-pressed={selected}
+                    onClick={() => handleToggleSuggestion(tag)}
+                    className={
+                      selected
+                        ? 'inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground'
+                        : 'inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground'
                     }
                   >
-                    <X className="size-3" aria-hidden />
+                    {selected && <Check className="size-3" aria-hidden />}
+                    {tag}
                   </button>
-                </span>
-              ))}
+                );
+              })}
             </div>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={
+                  selectedKeys.length === 0 || applyingItemId === savedItemId
+                }
+                onClick={() => void handleAddSelectedTags()}
+              >
+                {applyingItemId === savedItemId ? 'Adding…' : 'Add selected tags'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setSkippedItemId(savedItemId)}
+              >
+                Skip
+              </Button>
+            </div>
+            {applyError && (
+              <p className="text-sm text-destructive" role="alert">
+                {applyError}
+              </p>
+            )}
           </div>
         )}
         {state.phase === 'failed' && (

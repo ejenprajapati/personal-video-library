@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import DashboardApp from './DashboardApp';
 import { db } from '../db/database';
@@ -22,6 +22,28 @@ describe('DashboardApp organization', () => {
     await waitFor(() => {
       expect(screen.getByText('Tags')).toBeTruthy();
     });
+    await waitFor(
+      () => {
+        expect(
+          screen.getByRole('button', { name: /accept suggestion python/i }),
+        ).toBeTruthy();
+      },
+      { timeout: 3000 },
+    );
+  });
+
+  it('manual dashboard save auto-opens the organize panel with suggestions', async () => {
+    await Promise.all(db.tables.map((t) => t.clear()));
+    render(<DashboardApp />);
+    const urlInput = await screen.findByLabelText('Video URL');
+    fireEvent.change(urlInput, {
+      target: { value: 'https://example.com/manual-python-course' },
+    });
+    fireEvent.change(screen.getByLabelText('Title (optional)'), {
+      target: { value: 'Python Django Tutorial for Beginners' },
+    });
+    fireEvent.submit(urlInput.closest('form')!);
+
     await waitFor(
       () => {
         expect(

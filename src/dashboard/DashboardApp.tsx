@@ -201,6 +201,10 @@ export default function DashboardApp() {
       });
       setFormMessage({ kind: result.status, itemId: result.itemId });
       setFocusedItemId(result.itemId);
+      // Save-time tagging where practical: open the Organize panel so
+      // smart-tag suggestions are immediately accept/rejectable. The item
+      // is already persisted — closing/skipping changes nothing saved.
+      setExpandedItemId(result.itemId);
       setManualUrl('');
       setManualTitle('');
     } catch {
