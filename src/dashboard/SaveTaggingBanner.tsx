@@ -103,7 +103,7 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
         </p>
       ) : appliedNames ? (
         <div className="mt-3 space-y-2">
-          <p className="flex items-center gap-2 text-sm text-green-700" role="status">
+          <p className="flex items-center gap-2 text-sm text-success" role="status">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
             Added tags: {appliedNames.join(', ')}
           </p>

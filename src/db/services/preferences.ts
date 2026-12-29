@@ -1,5 +1,10 @@
 import { db as defaultDb, type PersonalLibraryDatabase } from '../database';
-import type { SortOrder, UserPreferences, ViewMode } from '../../types/entities';
+import type {
+  SortOrder,
+  ThemePreference,
+  UserPreferences,
+  ViewMode,
+} from '../../types/entities';
 
 export const PREFERENCES_ID = 'preferences';
 
@@ -50,6 +55,7 @@ export interface PreferencesPatch {
   defaultSort?: SortOrder;
   smartTagsEnabled?: boolean;
   sidebarCollapsed?: boolean;
+  theme?: ThemePreference;
 }
 
 export async function updatePreferences(
@@ -66,6 +72,7 @@ export async function updatePreferences(
       defaultSort: patch.defaultSort ?? existing.defaultSort,
       smartTagsEnabled: patch.smartTagsEnabled ?? existing.smartTagsEnabled,
       sidebarCollapsed: patch.sidebarCollapsed ?? existing.sidebarCollapsed,
+      theme: patch.theme ?? existing.theme,
       updatedAt: Date.now(),
     };
     await database.preferences.put(updated);

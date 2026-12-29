@@ -4,6 +4,7 @@ import PopupApp from './PopupApp';
 import { db } from '../db/database';
 import { listAllItems, saveItem } from '../db/services/items';
 import { tagsForItem } from '../db/services/tags';
+import { updatePreferences } from '../db/services/preferences';
 
 /**
  * Save-time smart-tag selection (Phase 2.1): the item is persisted by the
@@ -50,6 +51,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  document.documentElement.classList.remove('dark');
 });
 
 describe('PopupApp save-time tag selection', () => {
@@ -96,6 +98,16 @@ describe('PopupApp save-time tag selection', () => {
     const items = await listAllItems();
     expect(items).toHaveLength(1);
     expect(await tagsForItem(items[0]!.id)).toHaveLength(0);
+  });
+
+  it('applies the shared stored dark theme preference', async () => {
+    await updatePreferences({ theme: 'dark' });
+    installChromeMock('Complete Python Django REST API Tutorial');
+    render(<PopupApp />);
+    await screen.findByRole('button', { name: /save to library/i });
+    await waitFor(() => {
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+    });
   });
 
   it('shows no tagging interface when there are no suggestions', async () => {
