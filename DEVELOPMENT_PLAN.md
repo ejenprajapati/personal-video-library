@@ -14,6 +14,7 @@
 | 0 | Planning and Architecture | ✅ Complete — docs committed locally on `main` (`c4b5925`, not pushed directly; carried by the Phase 1 feature branch) | — (done) |
 | 1 | Foundation and Link Saving | ✅ Complete — see `HANDOFF.md` (manual Chrome-GUI load + popup activeTab check still recommended for the user) | User approved Phase 0; Q1 resolved (remote supplied) |
 | 2 | Organization, Smart Tags, Duplicate Detection | ✅ Complete — see `HANDOFF.md` | Phase 1 accepted; user authorized Phase 2 on 2026-12-29 |
+| 2.1 | UX Completion and Library Management | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1 on 2026-12-29 (enhancement phase; Phase 3 unchanged) |
 | 3 | Library Dashboard, Search, and Filtering | ☐ Not started | Phase 2 accepted; Q2 (MiniSearch) approved |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ☐ Not started | Phase 4 accepted; Q10 clarified |
@@ -224,6 +225,33 @@ Standard verification commands established in Phase 1 and used at every gate:
   auto-selects the empty collection. Edge/CDP pass covered organize,
   suggestions, collection assignment, series attach, and YouTube duplicate
   resolution.
+
+## Phase 2.1 — UX Completion and Library Management ✅
+
+- **Objective:** fix video thumbnails, add section-scoped bulk deletion, and
+  make smart-tag acceptance part of the save moment — without schema,
+  architecture, or scope changes.
+- **A. Thumbnails:** YouTube provider gap-fills `hqdefault.jpg` derived from
+  the video ID (page metadata still wins); `saveItem` persists the derived
+  URL for manual/link saves; dashboard `ItemThumbnail` renders stored →
+  derived → placeholder with `onError` fallback and fixed aspect ratio.
+  No migration, no image downloads/storage, no new permissions. Existing
+  records display the derived thumbnail immediately without DB writes.
+- **B. Bulk deletion:** header **Select** mode in every section (source,
+  collection, series, all) with scoped selection state, Select/Deselect
+  all, live count, confirm dialog (Cancel = untouched), and a transactional
+  `deleteItems` service that cascades join rows and spares collections.
+- **C. Save-time tagging:** popup shows pre-selected suggestion chips after
+  the item is persisted, with **Add selected tags** / **Skip** and an
+  applied confirmation; tagging failure can never lose the save. Manual
+  dashboard saves auto-open the Organize panel. Keyboard/context-menu
+  saves stay interaction-free; suggestions remain in the Organize panel.
+- **Verification:** typecheck/lint clean, 77 tests (thumbnail extraction +
+  render fallback, bulk service/component scoping + orphan checks, popup
+  tagging select/deselect/skip/no-suggestions, manual-save panel), build
+  green, Edge CDP pass (derived thumbnail rendered; bulk cancel preserved
+  and confirm deleted; reload empty). Popup invocation still wants the
+  manual Chrome GUI pass noted in HANDOFF.
 
 ## Phase 3 — Library Dashboard, Search, and Filtering
 

@@ -1,142 +1,150 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 2 completion)_
+_Last updated: 2026-12-29 (Phase 2.1 completion)_
 
 ## Current development phase
 
-**Phase 2 — Organization, Smart Tags, and Duplicate Detection: complete,
-pending user review.** Phase 3 has **not** started and must not start
-without explicit authorization. Phase 1 (foundation/link saving) was
-completed and pushed previously (see Git below).
+**Phase 2.1 — UX Completion and Library Management: complete, pending user
+review.** Phase 3 has **not** started and must not start without explicit
+authorization. Phases 1–2 remain complete (see Git below).
 
-## Completed functionality
+## Phase 2.1 implementation summary
 
-- **Source organization:** automatic grouping via the source registry
-  (YouTube incl. mobile/music/shorts hosts, Netflix, Vimeo, Twitch) with
-  generic hostname derivation for everything else (KissKH, GoPlay, …).
-  Sources remain derived snapshots on items — no source table.
-- **Collections:** create/rename/delete (case-insensitive unique names),
-  sidebar listing with counts, per-item multi-membership toggles in the
-  dashboard Organize panel, collection views. Deleting a collection
-  removes only memberships — items always survive (tested).
-- **Tags:** one Tag row per normalised name (rename with collision
-  rejection in the service), per-item assignment with `manual`/`suggested`
-  origin tracking, add/remove in the Organize panel, counts. Deleting a
-  tag removes only join rows (tested). Tag *rename* has no dashboard UI
-  yet — it is a Phase 3 tag-management surface.
-- **Smart suggestions:** deterministic local engine (`suggestTags` +
-  versioned `topics.ts` dictionary + stopwords). Title-weighted phrase
-  rules plus frequency-scored free tokens, cap 5, de-duplicated, existing
-  tags/source noise/generic words excluded. The prompt's examples work:
-  "Complete Python Django REST API Tutorial" → Programming, Python,
-  Django, REST API, Tutorial; "How to Build a PC" → Tutorial, Hardware,
-  Technology. Suggestions are ephemeral until accepted (popup chips and
-  Organize panel, accept/dismiss per suggestion) and respect the
-  `smartTagsEnabled` preference. No external AI/services.
-- **Duplicate detection (Phase 2):** provider canonicalisation registry —
-  YouTube watch/shorts/live/youtu.be for one video ID collapse to a single
-  key, dropping YouTube-only `si`/`t`; `si` and all other parameters are
-  preserved on unrelated sites; different IDs never merge (tested,
-  including negative cases). Popup duplicate state now offers an explicit
-  **Refresh info** action: worker re-extracts and updates only
-  extraction-sourced fields, preserving notes/tags/collections/status.
-- **Content types:** classifier service with precedence JSON-LD `@type` →
-  og:type → provider hint → YouTube URL pattern → media-signal default.
-  Domain alone never decides. Extractor now also captures raw
-  `structuredType`/`ogType` hints. User correction is via Phase 3 editing
-  (field exists and persists from Phase 1).
-- **Series/episodes:** series CRUD (tv-series/anime), attach/detach items
-  with season/episode numbers (validated ≥ 0, cleared together on detach),
-  episode ordering (missing numbers last, never title-guessed), computed
-  series progress, series sidebar views with progress text, and
-  create-series-from-panel flow. Deleting a series detaches episodes —
-  items survive standalone (tested). No title-similarity auto-grouping.
+### A. Video thumbnails (fixed)
+
+Root causes found: the YouTube provider never filled a missing thumbnail;
+manual/link saves got no thumbnail fallback; cards rendered the source
+placeholder whenever the DB field was empty and showed broken images when
+a URL failed (no `onError` fallback).
+
+- `youtubeThumbnailUrl()` derives `https://i.ytimg.com/vi/<id>/hqdefault.jpg`
+  for watch/shorts/live/youtu.be IDs (pure string derivation, no fetch).
+  The provider gap-fills only — page JSON-LD/OG thumbnails still win.
+- `saveItem` persists the derived URL when no extracted thumbnail exists
+  (covers manual and context-menu link saves). Existing field, **no schema
+  migration**, no bytes downloaded/stored, no new permissions.
+- New `ItemThumbnail` component: stored URL → derived YouTube URL →
+  source-initial placeholder, with `onError` → placeholder and a constant
+  aspect-ratio box (no layout shift). Existing records with missing
+  thumbnails display correctly immediately — no DB writes, no user data
+  touched. Popup recent items use the same derivation.
+
+### B. Bulk selection and deletion
+
+- Section header gained **Select** (never in the sidebar; sources are
+  derived groupings, not deletable entities). Selection mode shows card
+  checkboxes, a Select all/Deselect all checkbox, a live `N selected`
+  count, and **Delete selected** (rendered only when N ≥ 1). Header
+  **Cancel** exits selection mode without deleting.
+- Scope is strictly the displayed section (source/collection/series/all):
+  selection state is keyed by section, so switching sections derives an
+  empty selection, and stale IDs are pruned by construction.
+- Confirmation is a modal alertdialog; its Cancel leaves all data
+  untouched. Confirming runs the new transactional `deleteItems` service
+  (single Dexie rw transaction): items + itemTags/itemCollections joins
+  deleted, collections/tags/series rows preserved, unrelated items
+  untouched. Emptying a source removes it naturally (derived); emptying a
+  collection leaves it intact and empty. Single-item delete now delegates
+  to the same service.
+
+### C. Save-time smart-tag selection
+
+- Popup: after the item is **persisted**, suggestions render as
+  pre-selected toggle chips (checked = included). **Add selected tags**
+  applies the selection with origin `suggested` (existing tag rows reused,
+  no duplicates) and shows an “Added tags: …” confirmation; **Skip**
+  dismisses tagging for that save. No suggestions → no tagging UI.
+  Tagging errors never affect the saved item (explicit copy + retry via
+  Organize). Closing the popup mid-tagging loses nothing — suggestions
+  remain available in the dashboard Organize panel.
+- Dashboard manual saves auto-open the Organize panel for the new item
+  (suggestions accept/dismiss there). Keyboard/context-menu saves stay
+  interaction-free by design. Duplicate/refresh semantics unchanged:
+  no second item, refresh preserves notes/tags/watch status, suggestions
+  are never auto-applied.
+
+### D. Integration
+
+Existing navigation, grouping, design tokens/components, and layouts are
+preserved; no new dependencies were added.
 
 ## Verification (actually executed 2026-12-29)
 
-| Command | Result |
+| Check | Result |
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **12 files, 63 tests passed** — collections/tags/series CRUD + cascades, suggestion engine, classifier precedence incl. domain-alone negative case, provider canonicalisation incl. `si` preservation off-YouTube, refresh preservation, DB v1→v2 migration fixture, DashboardApp organize-panel regression render |
+| `npm test` | ✅ **15 files, 77 tests passed** — thumbnail extraction (derived/preferred-OG), `ItemThumbnail` render/onError fallback, manual-save thumbnail persistence; bulk service (multi-delete, joins, survivors) + dashboard component tests (source-scoped select-all, dialog cancel safety, collection-scoped deletion with collection intact); popup tagging (select/deselect/add-only-selected, Skip preserves item, no-suggestions hides UI), dashboard manual-save auto-open + suggestions |
 | `npm run build` | ✅ CRXJS + content IIFE builds succeed |
-| Real-browser (Edge/Chromium MV3 via CDP) | ✅ Manual save → Organize panel showed the exact 5 expected suggestions → manual tag added → collection created + assigned → series created with S1/E2 attach → all persisted after reload (IndexedDB counts verified) → worker `youtu.be` link-save resolved **duplicate** of the earlier watch save (same itemId) |
+| Real browser (Edge/Chromium MV3 via CDP) | ✅ Manual YouTube save rendered `i.ytimg.com/vi/<id>/hqdefault.jpg`; bulk-select 1 → dialog Cancel left count=1 → confirm deleted (count=0) → reload showed empty state |
 
-Two defects were found by this verification and fixed with regression
-coverage: (1) the preferences `useLiveQuery` querier used the read-write
-get-or-create call, which Dexie forbids in liveQuery — split into a
-read-only `queryPreferences` for hooks (get-or-create remains for the
-worker's onInstalled); (2) creating a collection auto-selected the empty
-collection and hid the item being organized — creation now stays on the
-current view.
+No feature is claimed verified in branded Google Chrome: popup invocation
+(`activeTab` grant + extractor injection + new tag chips) still wants the
+manual Chrome GUI pass carried over from Phases 1–2 (load `dist/`
+unpacked via `chrome://extensions`).
 
-## Important implementation decisions (Phase 2)
+## Files changed (Phase 2.1)
 
-1. **DB schema v2 migration** recomputes `normalisedUrl` with provider
-   canonicalisation. Collisions keep the earliest item and remove later
-   duplicates + their join rows (DATABASE_SCHEMA §9). Tables/fields unchanged.
-2. **Dictionary scoring:** field weights title 3 / creator 2 / description 1;
-   the same tag's score accumulates across matched rules (Programming
-   legitimately outranks single mentions), free tokens need score ≥ 2.
-3. **Refresh is popup-scoped** (the page is loaded there): new optional
-   `refresh` flag on `PVL_SAVE_ACTIVE_TAB`; dashboard manual duplicates
-   cannot refresh (no page access) by design.
-4. Popup suggestion chips reuse the dashboard's engine/services; accepting
-   writes origin `suggested`, manual typing writes `manual` (and upgrades).
+- Thumbnails: `src/services/metadata/providers/youtube.ts`,
+  `src/db/services/items.ts` (fallback + `deleteItems`), `src/components/ItemThumbnail.tsx` (+tests),
+  dashboard/popup thumbnail rendering, extractor/items tests.
+- Bulk deletion: `src/dashboard/DashboardApp.tsx` (selection mode, toolbar,
+  dialog), `src/db/services/items.ts` (`deleteItems`), tests in
+  `items.test.ts` + new `DashboardApp.bulk.test.tsx`.
+- Save-time tagging: `src/popup/PopupApp.tsx` (multi-select chips,
+  Add/Skip/confirmation), manual-save auto-open in `DashboardApp.tsx`,
+  new `src/popup/PopupApp.test.tsx`, extended `DashboardApp.test.tsx`.
+- Docs: `DEVELOPMENT_PLAN.md` (Phase 2.1 section), this `HANDOFF.md`.
+  No schema, permission, or dependency changes.
 
-## Files created / modified (Phase 2)
+## Architectural decisions (Phase 2.1)
 
-Created: `src/db/services/{collections,tags,series}.ts` (+ tests),
-`src/services/tags/{suggestTags.ts,rules/topics.ts,rules/stopwords.ts}`
-(suggestTags tests), `src/services/metadata/classify.ts` (+ tests),
-`src/services/series/progress.ts`, `src/db/database.test.ts`,
-`src/dashboard/{OrganizePanel.tsx,DashboardApp.test.tsx}`.
-Modified: `src/db/database.ts` (v2 + migration), `src/db/services/items.ts`
-(`refreshItemMetadata`), `src/db/services/preferences.ts`
-(`queryPreferences`), `src/services/url/normalise.ts` (YouTube registry),
-`src/services/metadata/{extract.ts,providers/youtube.ts}`,
-`src/types/{entities,messages}.ts`, `src/background/{savePipeline,service-worker}.ts`
-(refresh flag), `src/popup/PopupApp.tsx` (suggestion chips + Refresh info),
-`src/dashboard/DashboardApp.tsx` (collections/series sidebar, views,
-organize toggle), `src/hooks/useItems.ts` (organization hooks), plus
-existing test files extended. Docs: `DEVELOPMENT_PLAN.md`,
-`DATABASE_SCHEMA.md` §9, this `HANDOFF.md`.
+1. YouTube thumbnail derivation lives in the YouTube provider module and
+   is a **gap-fill only** — page metadata always wins; `hqdefault` chosen
+   because it exists for every public video.
+2. Existing-record thumbnails are fixed at **render time** (derived URL),
+   not by a DB backfill — zero risk to user data; explicit Refresh remains
+   the only write path.
+3. Bulk selection state is **scope-keyed derived state** (no effect reset):
+   switching sections or deleting elsewhere can never leak stale picks.
+4. Popup tagging defaults to **all suggestions pre-selected** but applies
+   nothing until **Add selected tags** is clicked — acceptance is the click.
 
 ## Git
 
-- Branch: `feature/phase-2-organization` (branched from
-  `feature/phase-1-foundation`, which remains unmerged to `main` pending
-  user review of Phase 1/2).
-- Remote: `https://github.com/ejenprajapati/personal-video-library` (private)
-- Phase 2 implementation commit: `5337de0` — `feat: add organization,
-  smart tags, and duplicate detection` (34 files). Phase 1 commits
-  `8c19f93` + `2e8778f`.
-- Push status: this branch (including the follow-up HANDOFF commit) is
-  pushed to `origin` immediately after this commit; the phase report
-  records the verified `ls-remote` result. Remote `main` is not pushed to
-  directly. The private prompt pack remains git-ignored/unstaged.
+- Branch: `feature/phase-2.1-library-ux` (from `feature/phase-2-organization`)
+- Commits: `30401aa` fix thumbnails · `426885f` bulk deletion ·
+  `b4832ce` save-time tagging · docs commit recording these hashes.
+- Push status: this branch is pushed to `origin` after the docs commit;
+  the phase report records the verified `ls-remote` result. Remote `main`
+  untouched; prompt pack git-ignored/unstaged.
 
-## Known bugs / unresolved issues
+## Known limitations
 
-- **Popup-path live verification still wants one GUI pass in Chrome**
-  (Phase 1 carry-over): popup Save/Refresh/suggestion-chip acceptance
-  depend on the `activeTab` invocation grant, which CDP cannot simulate.
-  Dashboard/worker paths were verified in Edge; fallbacks keep saves safe.
-- **Tag rename has a service + tests but no dashboard UI yet** (Phase 3
-  tag management). Series progress *display* exists; per-episode status
-  editing UI is Phase 3.
-- **Provider extraction is intentionally thin** (YouTube cleanup/hints over
-  the generic chain). KissKH/GoPlay-type sites rely on generic OG/meta —
-  documented limitation, items remain editable.
-- Suggestion quality is heuristic by design — false suggestions are
-  harmless (user-gated, capped, dismissible) but the dictionary will want
-  tuning against real usage in Phase 3/5.
+- Popup save-time tagging and extractor injection need the manual Chrome
+  GUI pass (above); keyboard/context-menu saves intentionally have no
+  tagging UI — suggestions wait in the Organize panel.
+- Derived thumbnails cover YouTube only; other sites without og:image/
+  JSON-LD thumbnails show the source placeholder (correct fallback).
+- Bulk selection operates on the currently rendered section list (no
+  cross-section picking) by design.
 
-## Next recommended steps
+## Manual browser testing instructions
 
-1. User reviews Phase 2 (load `dist/` unpacked; try Save → Organize →
-   accept a suggestion → create collection/series → save a `youtu.be` link
-   already saved as watch).
+1. `npm run build`, load `dist/` unpacked in `chrome://extensions`
+   (developer mode) or Edge.
+2. Save a YouTube video from the popup → confirm the real thumbnail in
+   the dashboard and try Refresh on a duplicate.
+3. In a source section: Select → check one → Delete selected → Cancel
+   (item remains) → Delete again → Delete permanently (gone; reload).
+4. Repeat Select-all inside a collection; confirm the collection remains.
+5. Popup-save a tutorial video → deselect one chip → Add selected tags →
+   confirm only selected tags appear in Organize with suggested origin;
+   repeat with Skip.
+
+## Recommended next steps
+
+1. User reviews Phase 2.1 + does the manual Chrome pass above.
 2. On explicit authorization only: Phase 3 (complete dashboard, MiniSearch
-   global search, filters/sorting, full metadata editing incl. tag rename
-   UI, watch statuses, notes) on `feature/phase-3-dashboard`.
+   search, filters/sorting, full editing incl. tag rename UI, watch
+   statuses, notes) on `feature/phase-3-dashboard`.
