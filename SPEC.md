@@ -272,9 +272,13 @@ Settings/Backup section (Phase 4). Deep-linking: opening the dashboard with an
 1. **Popup** — user clicks Save → metadata is extracted from the active tab →
    duplicate check → insert or duplicate response → popup state updates.
 2. **Keyboard shortcut** — background receives the command → same pipeline on
-   the active tab. There is no calling UI: outcomes are confirmed by database
-   state (`liveQuery`/duplicate response on re-invocation), confirmed failures
-   surface via the dashboard save-error notice (ARCH §6.5; verified Phase 1).
+   the active tab → **after confirmed persistence** (saved or duplicate) the
+   worker opens the dashboard tagging page for that item, where suggested
+   tags are pre-selected chips with Add selected tags/Skip (Phase 2.1.1;
+   Chrome cannot reliably open the action popup programmatically). Confirmed
+   failures surface via the dashboard save-error notice instead, and no
+   tagging UI opens. If opening the tagging page fails, the saved item and
+   its Organize-panel suggestions are unaffected (ARCH §6.5).
 3. **Context menu (page)** — same pipeline on the clicked page. **(link)** —
    saves the validated `linkUrl` target itself (never the containing tab's
    URL); duplicate detection uses that target URL. Extraction against the

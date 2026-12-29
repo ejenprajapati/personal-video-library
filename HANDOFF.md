@@ -1,12 +1,30 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 2.1 completion)_
+_Last updated: 2026-12-29 (Phase 2.1.1 completion)_
 
 ## Current development phase
 
-**Phase 2.1 — UX Completion and Library Management: complete, pending user
-review.** Phase 3 has **not** started and must not start without explicit
-authorization. Phases 1–2 remain complete (see Git below).
+**Phase 2.1.1 — Keyboard Shortcut Save-Time Tagging Fix: complete, pending
+user review.** Phase 3 has **not** started and must not start without
+explicit authorization. Phases 1–2.1 remain complete (see Git below).
+
+## Phase 2.1.1 implementation summary
+
+- **Root cause:** the `commands.onCommand` handler saved the tab and
+  returned silently on success (dashboard opened only on error). Chrome
+  cannot reliably open the action popup programmatically from the worker,
+  so the shortcut path had no tagging surface at all.
+- **Fix:** on a confirmed `saved`/`duplicate` result the worker now opens
+  the dashboard tagging page (`?itemId=…&tagging=1`). The banner reuses
+  the shared `TagSuggestionPicker` (extracted from the popup) and the
+  existing engine/services: suggestions pre-selected, deselectable,
+  **Add selected tags** (origin `suggested`, tags reused) with success
+  confirmation, **Skip**/Close leaving the item untouched. On genuine
+  failure the existing save-error dashboard opens instead — never tagging.
+  If tab creation fails, the catch in `openTaggingPage` keeps the saved
+  item and its Organize-panel suggestions intact. Context-menu saves are
+  unchanged and interaction-free. Popup/dashboard-manual tagging from
+  Phase 2.1 is unchanged.
 
 ## Phase 2.1 implementation summary
 
@@ -74,9 +92,9 @@ preserved; no new dependencies were added.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **15 files, 77 tests passed** — thumbnail extraction (derived/preferred-OG), `ItemThumbnail` render/onError fallback, manual-save thumbnail persistence; bulk service (multi-delete, joins, survivors) + dashboard component tests (source-scoped select-all, dialog cancel safety, collection-scoped deletion with collection intact); popup tagging (select/deselect/add-only-selected, Skip preserves item, no-suggestions hides UI), dashboard manual-save auto-open + suggestions |
+| `npm test` | ✅ **17 files, 85 tests passed** — Phase 2.1 suites plus: real service-worker listener tests with mocked chrome.* (shortcut saves **before** opening tagging — DB count captured at tab-create time — failed saves open saveError never tagging, duplicates reuse the item preserving notes/tags/status, tagging-open failure keeps the item, context-menu saves open no tagging UI) and `SaveTaggingBanner` tests (pre-selected chips, deselect, add-only-selected with suggested origin, Skip/Close preserve the item) |
 | `npm run build` | ✅ CRXJS + content IIFE builds succeed |
-| Real browser (Edge/Chromium MV3 via CDP) | ✅ Manual YouTube save rendered `i.ytimg.com/vi/<id>/hqdefault.jpg`; bulk-select 1 → dialog Cancel left count=1 → confirm deleted (count=0) → reload showed empty state |
+| Real browser (Edge/Chromium MV3 via CDP) | ✅ Manual YouTube save rendered `i.ytimg.com/vi/<id>/hqdefault.jpg`; bulk-select 1 → dialog Cancel left count=1 → confirm deleted (count=0) → reload showed empty state. Phase 2.1.1 shortcut: CDP-synthesized and OS-level SendKeys Alt+Shift+S attempts did **not** reach the browser accelerator in this environment (no tagging tab) — the command path is covered by the worker-listener tests above; the physical keypress remains a manual Chrome check |
 
 No feature is claimed verified in branded Google Chrome: popup invocation
 (`activeTab` grant + extractor injection + new tag chips) still wants the
@@ -94,7 +112,14 @@ unpacked via `chrome://extensions`).
 - Save-time tagging: `src/popup/PopupApp.tsx` (multi-select chips,
   Add/Skip/confirmation), manual-save auto-open in `DashboardApp.tsx`,
   new `src/popup/PopupApp.test.tsx`, extended `DashboardApp.test.tsx`.
-- Docs: `DEVELOPMENT_PLAN.md` (Phase 2.1 section), this `HANDOFF.md`.
+- Phase 2.1.1: `src/background/service-worker.ts` (shortcut → tagging page),
+  `src/background/savePipeline.ts` (`openTaggingPage`),
+  `src/dashboard/SaveTaggingBanner.tsx` (+tests), shared
+  `src/components/TagSuggestionPicker.tsx` (popup refactored onto it),
+  dashboard `tagging=1` deep-link handling, new
+  `src/background/serviceWorker.test.ts`.
+- Docs: `DEVELOPMENT_PLAN.md` (Phase 2.1/2.1.1 sections), `ARCHITECTURE.md`
+  and `SPEC.md` (shortcut tagging flow), this `HANDOFF.md`.
   No schema, permission, or dependency changes.
 
 ## Architectural decisions (Phase 2.1)
@@ -109,21 +134,29 @@ unpacked via `chrome://extensions`).
    switching sections or deleting elsewhere can never leak stale picks.
 4. Popup tagging defaults to **all suggestions pre-selected** but applies
    nothing until **Add selected tags** is clicked — acceptance is the click.
+5. (2.1.1) Shortcut tagging reuses the **dashboard page** (`?tagging=1`)
+   instead of a new extension page or `chrome.action.openPopup()`:
+   already-registered options entry, no new manifest surface, and the
+   banner is dismissed without ever touching the persisted item.
 
 ## Git
 
-- Branch: `feature/phase-2.1-library-ux` (from `feature/phase-2-organization`)
-- Commits: `30401aa` fix thumbnails · `426885f` bulk deletion ·
-  `b4832ce` save-time tagging · docs commit recording these hashes.
+- Branch: `feature/phase-2.1.1-shortcut-tagging` (from
+  `feature/phase-2.1-library-ux`)
+- Commits: `55420a3` shortcut tagging fix · docs commit recording it.
+  Prior: `30401aa` thumbnails · `426885f` bulk deletion · `b4832ce`
+  save-time tagging (Phase 2.1, branch `feature/phase-2.1-library-ux`).
 - Push status: this branch is pushed to `origin` after the docs commit;
   the phase report records the verified `ls-remote` result. Remote `main`
   untouched; prompt pack git-ignored/unstaged.
 
 ## Known limitations
 
-- Popup save-time tagging and extractor injection need the manual Chrome
-  GUI pass (above); keyboard/context-menu saves intentionally have no
-  tagging UI — suggestions wait in the Organize panel.
+- Popup save-time tagging, extractor injection, and the **Alt+Shift+S
+  keypress itself** need the manual Chrome GUI pass (above) — automated
+  CDP/SendKeys attempts could not deliver the browser accelerator in this
+  environment (worker-listener tests cover the handler logic itself).
+  Context-menu saves intentionally remain interaction-free.
 - Derived thumbnails cover YouTube only; other sites without og:image/
   JSON-LD thumbnails show the source placeholder (correct fallback).
 - Bulk selection operates on the currently rendered section list (no
@@ -141,10 +174,15 @@ unpacked via `chrome://extensions`).
 5. Popup-save a tutorial video → deselect one chip → Add selected tags →
    confirm only selected tags appear in Organize with suggested origin;
    repeat with Skip.
+6. On a video page press **Alt+Shift+S** → video saves, then a dashboard
+   tab opens with the tagging banner → deselect one chip → Add selected
+   tags → confirm in Organize; repeat with Skip/Close (item remains);
+   press it again on the same page (duplicate → tagging opens for the
+   existing item, no second copy).
 
 ## Recommended next steps
 
-1. User reviews Phase 2.1 + does the manual Chrome pass above.
+1. User reviews Phase 2.1.1 + does the manual Chrome pass above.
 2. On explicit authorization only: Phase 3 (complete dashboard, MiniSearch
    search, filters/sorting, full editing incl. tag rename UI, watch
    statuses, notes) on `feature/phase-3-dashboard`.

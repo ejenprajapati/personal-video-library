@@ -15,6 +15,7 @@
 | 1 | Foundation and Link Saving | ✅ Complete — see `HANDOFF.md` (manual Chrome-GUI load + popup activeTab check still recommended for the user) | User approved Phase 0; Q1 resolved (remote supplied) |
 | 2 | Organization, Smart Tags, Duplicate Detection | ✅ Complete — see `HANDOFF.md` | Phase 1 accepted; user authorized Phase 2 on 2026-12-29 |
 | 2.1 | UX Completion and Library Management | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1 on 2026-12-29 (enhancement phase; Phase 3 unchanged) |
+| 2.1.1 | Keyboard Shortcut Save-Time Tagging Fix | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1.1 on 2026-12-29 (narrow fix; Phase 3 unchanged) |
 | 3 | Library Dashboard, Search, and Filtering | ☐ Not started | Phase 2 accepted; Q2 (MiniSearch) approved |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ☐ Not started | Phase 4 accepted; Q10 clarified |
@@ -252,6 +253,27 @@ Standard verification commands established in Phase 1 and used at every gate:
   green, Edge CDP pass (derived thumbnail rendered; bulk cancel preserved
   and confirm deleted; reload empty). Popup invocation still wants the
   manual Chrome GUI pass noted in HANDOFF.
+
+## Phase 2.1.1 — Keyboard Shortcut Save-Time Tagging ✅
+
+- **Root cause:** the `commands.onCommand` handler saved successfully and
+  returned silently (dashboard opened only on error); Chrome provides no
+  reliable programmatic way to open the action popup, so no tagging UI
+  could appear on that path.
+- **Fix:** after a confirmed save/duplicate result, the worker opens the
+  dashboard tagging page (`?itemId=…&tagging=1`, a `SaveTaggingBanner`
+  reusing the shared `TagSuggestionPicker`): pre-selected suggestion chips,
+  Add selected tags (origin `suggested`) / Skip / Close, success feedback.
+  The item is persisted before the page opens; failures keep the existing
+  save-error dashboard behaviour and never open tagging; open failures
+  leave the saved item and Organize suggestions intact. Context-menu
+  saves are unchanged (interaction-free).
+- **Verification:** typecheck/lint clean, 85 tests (new worker-listener
+  suite: save-then-open ordering, failed-save error path, duplicate
+  reuse/preservation, open-failure resilience, context-menu no-tagging;
+  banner select/deselect/add/skip/close), build green. CDP/OS keystroke
+  attempts could not deliver Alt+Shift+S to the browser in this
+  environment — the GUI shortcut pass remains manual (HANDOFF).
 
 ## Phase 3 — Library Dashboard, Search, and Filtering
 

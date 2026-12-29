@@ -111,7 +111,7 @@ setup (context menus, first-run preferences).
 | Responsibility | Detail |
 |---|---|
 | Context menus | Create page/link "Save to Personal Video Library" items on install. Page clicks save the clicked tab's page; **link clicks save `OnClickData.linkUrl` — the actual target link — never the current tab's URL** (§6.4) |
-| Keyboard commands | `commands.onCommand` → save active tab pipeline |
+| Keyboard commands | `commands.onCommand` → save active tab pipeline → on confirmed save/duplicate, open the dashboard tagging page for that item (§6.5, Phase 2.1.1); on error, dashboard save-error notice |
 | Save orchestration | For popup/shortcut/page-menu saves: inject extractor into the active tab, await the correlated metadata message (best-effort internal timeout → URL/title fallback), then call the shared save service and reply with a discriminated result. For link-menu saves: validate `linkUrl` first, attempt extraction only under the conditions in §6.4, otherwise save fallback metadata derived from the target URL. A valid URL is never rejected merely because extraction is unavailable |
 | Message router | `runtime.onMessage` dispatch by `type` (contract in §6.3). The worker makes **no liveness guarantee**: Chrome may terminate it before it replies, so every calling UI applies its own bounded timeout (§6.5) |
 | What it must NOT do | Hold authoritative in-memory library state, keep ports open, assume it stays alive, run keep-alive timers/ports, implement business rules locally (rules live in `src/services/`) |
@@ -404,9 +404,14 @@ introduced to fight suspension.
   out: re-invoking the same menu item/shortcut is the retry, resolved
   idempotently by the same duplicate check. Confirmed validation failures on
   these paths are surfaced by focusing/opening the dashboard with a transient
-  save-error notice; successes/duplicates never steal focus merely to announce
-  themselves — they are visible via `liveQuery` in any open popup/dashboard.
-  The Phase 1 checklist verifies this surface live in Chrome.
+  save-error notice (Phase 2.1.1 exception: the **keyboard shortcut** is an
+  explicit save-and-tag invocation, so after a confirmed save/duplicate the
+  worker opens the dashboard tagging page `?itemId=…&tagging=1` — Chrome has
+  no reliable programmatic action-popup API, and `chrome.action.openPopup()`
+  must not be assumed. Context-menu and popup-path successes still never
+  steal focus merely to announce themselves). If opening the tagging page
+  fails, the item stays saved and suggestions remain in Organize. The Phase 1
+  checklist verifies this surface live in Chrome.
 
 ## 7. React application structure
 
