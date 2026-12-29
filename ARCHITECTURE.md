@@ -240,7 +240,33 @@ requests do not leak even the (opaque) extension origin beyond what the image
 host unavoidably sees. All page/import text renders as React text; URLs are
 validated `http:`/`https:` before being used as `href`/`src`.
 
-## 6. Metadata extraction design
+## 6. Metadata extraction and content classification design (Phase 2.3)
+
+Source and content type are independent axes: `deriveSource(url)` returns
+where the item came from (YouTube, GoPlay, KissKH, Gmail, hostname, …), while
+`classifyContent()` returns what was saved (`video`, `movie`, `tv-series`,
+`anime`, `playlist`, `bookmark`).
+
+Deterministic precedence: strong provider and structured metadata → JSON-LD
+→ Open Graph → URL patterns (YouTube watch/shorts/live/video, playlist) →
+conservative title/page/provider signals → low-confidence bookmark fallback.
+No domain alone establishes a type. `other` remains the database compatibility
+value and is exposed as `bookmark`; no migration is required.
+
+Provider adapters: `adaptGoPlay(doc, url)` and `adaptKissKH(doc, url)` read
+public page title/meta/LD/URL structure only. They return a provider hint,
+optional season/episode/release-year/series fields, and never call private or
+protected APIs. Gmail URLs are bookmark fallback only; the extension does not
+request Gmail access or read private mail.
+
+Every result includes `classificationConfidence: high|medium|low` and
+`classificationReasons`. High confidence is automatic. Medium is saved and
+may offer a lightweight review. Low confidence is saved first, then a
+small dashboard/save-page confirmation asks what was saved (six options);
+closing/skipping never removes or duplicates the item. Context-menu saves
+remain interaction-free.
+
+## 6. Legacy Metadata extraction design
 
 ### 6.1 Module shape
 

@@ -1,36 +1,50 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 3 completion)_
+_Last updated: 2026-12-29 (Phase 2.3 completion)_
 
 ## Current development phase
 
-**Phase 3 — Library Dashboard, Search, and Filtering: complete, pending user
-review.** Phase 4 has **not** started and must not start without explicit
-authorization.
+**Phase 2.3 — Intelligent Content Detection and Library Classification:
+complete, pending user review.** No later development phase was started.
 
-## Phase 3 implementation summary
+## Implementation summary
 
-- **Global search:** MiniSearch 7.3 over a single denormalised snapshot
-  (title/source/description/creator/tags/collections/series/URL), debounced
-  input, partial/prefix/fuzzy matching, weighted ranking. Search IDs are
-  combined with the current section and filter constraints.
-- **Navigation views:** All Saved, Recently Saved, Want to Watch, Watching,
-  Completed, Archived; existing sources, collections, and series navigation
-  remain intact in the same responsive sidebar/drawer.
-- **Filtering:** source, content type, collection, tag, watch status,
-  archived flag, and date-saved ranges compose with AND semantics.
-- **Sorting:** recently added (default), oldest added, alphabetical,
-  recently updated.
-- **Grid/list views:** persisted `preferences.viewMode`; responsive equal-
-  height grid cards (existing Phase 2.1 refinement) and compact list rows.
-- **Editing:** edit dialog for title, description, thumbnail, creator,
-  duration, content type, watch status, and personal notes. Card-level
-  watch-status select updates the item and `updatedAt` immediately.
-- **Performance:** snapshot assembled in one read transaction; pure filter/
-  sort/ranking functions; no virtualisation dependency; focused 5,000-context
-  test exercises search + sorting behavior. UI rendering remains incremental
-  in the existing card/list code and should be benchmarked in Chrome before
-  adding virtualisation.
+- Added a deterministic, dependency-free classifier with
+  `high | medium | low` confidence.
+- Source is still hostname-derived; content type is independent and now
+  supports `video`, `movie`, `tv-series`, `anime`, `playlist`, and
+  `bookmark`. Existing database `other` remains backward-compatible and is
+  exposed as `bookmark` in UI/filter boundaries — no database migration.
+- YouTube watch/shorts/live URLs are videos; YouTube playlist URLs are
+  playlists. YouTube duplicate normalization remains unchanged.
+- Added GoPlay and KissKH public-page adapters (title/meta/LD/URL hints).
+  They contain no private APIs, auth scraping, DRM bypass, or protected
+  content access.
+- Unknown/manual pages and articles fall back to `bookmark`, never generic
+  video. Gmail URLs are bookmark fallback and require no Gmail permissions.
+- Low-confidence saves persist first, then the existing post-save dashboard
+  banner offers What are you saving? (six choices) + Confirm/Skip in
+  combination with smart-tag selection. The item is never lost or duplicated.
+- Reclassification is user-facing in the edit dialog. Series items require
+  explicit confirmation before detaching when moved out of series-compatible
+  types.
+- Added Library content-type views/counts: Videos, Movies, TV Series,
+  Anime, Playlists, Bookmarks. Type filtering/search normalization also
+  maps legacy `other` to bookmark.
+
+## Files changed
+
+- `src/services/metadata/contentClassification.ts` + tests.
+- `src/services/metadata/classificationTypes.ts`.
+- `src/services/metadata/providers/videoAdapters.ts` + tests.
+- `src/services/metadata/extract.ts`, `src/services/metadata/classify.ts`.
+- `src/db/services/items.ts` + classification/reclassification tests.
+- `src/dashboard/SaveTaggingBanner.tsx`, `EditSavedItemDialog.tsx`,
+  `DashboardApp.tsx` for confirmation/UI/count/navigation behavior.
+- `src/types/entities.ts`, `src/services/search/librarySearch.ts` for
+  bookmark compatibility and filtering.
+- Planning docs: `SPEC.md`, `ARCHITECTURE.md`, `DATABASE_SCHEMA.md`,
+  `DEVELOPMENT_PLAN.md`, this handoff.
 
 ## Verification
 
@@ -38,55 +52,38 @@ authorization.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **24 files, 112 tests passed** — search matching/ranking, filters, sorting, 5k snapshot, edit persistence, watch status, existing dashboard/theme/navigation/bulk/tag suites |
-| `npm run build` | ✅ CRXJS + content IIFE production build succeeded |
-| Manual Chrome | Not claimed: no GUI verification performed by this run |
-
-## Files added / modified
-
-- `package.json`, `package-lock.json` — MiniSearch dependency.
-- `src/services/search/{types,librarySearch,useLibrarySnapshot}.ts` (+ tests).
-- `src/hooks/useDebouncedValue.ts`, `src/hooks/useLibrarySearch.ts`.
-- `src/dashboard/EditSavedItemDialog.tsx` (+ test),
-  `SavedItemListView.tsx`, dashboard search/filter/sort/view controls,
-  watch-status card control.
-- `src/db/services/items.ts` — `setWatchStatus` + series fields in update
-  patch; existing test suite expanded for status persistence.
-- `DEVELOPMENT_PLAN.md` — Phase 3 status and implementation record.
-
-## Git
-
-- Branch: `feature/phase-3-dashboard`
-- Implementation commit: `0e13ac3` (search/filter/sorting/edit foundation)
-- Follow-up commit: `9b7ddb1` (watch status and 5k coverage)
-- Push status: pending after this docs commit.
-- Feature branch remains separate; `main` is not merged by this phase.
+| `npm test` | ✅ **27 files, 125 tests passed** |
+| `npm run build` | ✅ production build succeeded |
+| Manual Chrome | Not performed; manual steps below |
 
 ## Known limitations
 
-- Search snapshot loads once and refreshes from the live item count/updatedAt
-  key; tags/collections/series mutations in a separate context will refresh
-  through the snapshot key if item data changes, and should be verified
-  in a Chrome live-session pass.
-- The 5k test establishes search behavior, not real Chrome paint/scroll
-  timings. Pagination/virtualisation is deferred until Phase 5 measurement.
-- No search-facet counts, saved-search persistence, or advanced date picker
-  presets were added; the Phase 3 requirement is covered by simple
-  source/type/collection/tag/status/archived/date predicates.
-- Manual Chrome verification was not performed.
+- GoPlay/KissKH adapters are public-page/fixture-based; real protected or
+  dynamically loaded layouts may require browser confirmation/adapter tuning.
+- GoPlay/KissKH episode-to-series creation is not fully automatic; where
+  sufficient public metadata is available, season/episode hints are
+  preserved for the existing series relationship UI, without title guessing.
+- Low-confidence popup/save tagging is combined through the extension-owned
+  post-save dashboard banner, not a competing modal chain.
+- Existing `other` records are mapped at UI/filter boundaries rather than
+  migrated automatically.
 
 ## Manual Chrome testing
 
-1. Run `npm run build`, load `dist/` unpacked.
-2. Save items/assign tags/collections/series.
-3. Test global search across title/tag/source/series/URL.
-4. Combine source/type/collection/tag/status/date filters and sorting.
-5. Switch grid/list, reload, verify view preference persists.
-6. Edit title/description/thumbnail/creator/duration/type/status/notes.
-7. Change watch status directly and from the edit dialog; verify series
-   episode navigation and Recently/Want/Watching/Completed/Archived views.
+1. Save YouTube watch/Short/Live/playlist URLs and verify the expected type.
+2. Save an ordinary article and Gmail URL; verify both show `Bookmark`.
+3. Save an uncertain page and verify low-confidence confirmation appears
+   after persistence, with Confirm/Skip; verify Skip never deletes/duplicates.
+4. Edit a series item to Bookmark/Movie and confirm the series-detach warning.
+5. Open Library views and verify counts/search/source filters remain
+   independent of content-type filters.
+
+## Git
+
+- Branch: `feature/phase-2.3-content-classification`
+- Implementation commit: `1f35daa`
+- Push status: pending after this handoff commit.
 
 ## Next phase
 
-Phase 4 — Backup, Export, and Restoration — not started; waiting for explicit
-user authorization after review.
+No later phase started. Next step requires explicit approval.
