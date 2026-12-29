@@ -69,6 +69,14 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       const result = await saveActiveTab(tab.id, createId(), 'context-menu-page');
       if (result.status === 'error') {
         await openDashboardWithError(result.message);
+      } else {
+        // Context-menu uncertain saves are still opened for a one-time
+        // classification choice, while confident saves remain interaction-free.
+        const { getItem } = await import('../db/services/items');
+        const item = await getItem(result.itemId).catch(() => undefined);
+        if (item?.classificationConfidence === 'low') {
+          await openTaggingPage(result.itemId);
+        }
       }
       return;
     }
@@ -77,6 +85,12 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       const result = await saveLinkUrl(info.linkUrl ?? '', createId(), tab?.id);
       if (result.status === 'error') {
         await openDashboardWithError(result.message);
+      } else {
+        const { getItem } = await import('../db/services/items');
+        const item = await getItem(result.itemId).catch(() => undefined);
+        if (item?.classificationConfidence === 'low') {
+          await openTaggingPage(result.itemId);
+        }
       }
     }
   })();
