@@ -1,12 +1,50 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-30 (Phase 3.4.4 primary-library integration)_
+_Last updated: 2026-12-30 (Phase 3.4.5 library and saved-view management UI)_
 
 ## Current development phase
 
-**Phase 3.4.4 — Primary-Library Integration: complete, pending review.**
-Subphase 3.4.5 (library and saved-view management UI) and Subphase 3.4.6
-(save-workflow integration and final verification) have **not** started.
+**Phase 3.4.5 — Library and Saved-View Management Interface: complete,
+pending review.** Subphase 3.4.6 (save-workflow integration and final
+verification) has **not** started.
+
+### Subphase 3.4.5 library and saved-view management UI
+
+- Extended [src/db/services/libraries.ts](src/db/services/libraries.ts):
+  - `updateCustomLibrary` updates name (case-insensitive uniqueness check),
+    description, and `builtinType` (blocks built-ins and rejects changing
+    to a non-series classification while series items reside in the library;
+    keeps `items[].contentType` synced when valid).
+  - `reorderLibraries` persists sequential `sortOrder` values inside one
+    transaction.
+  - `deleteCustomLibrary` now also strips stale `filters.libraryId`
+    references from `savedViews` transactionally while moving items to the
+    explicit destination (never deleting items).
+- Added `useLibrariesWithCounts` and `useSavedViews` hooks in
+  [src/hooks/useItems.ts](src/hooks/useItems.ts).
+- Added [src/dashboard/ManageLibrariesDialog.tsx](src/dashboard/ManageLibrariesDialog.tsx):
+  - Create custom libraries with name, base classification (`builtinType`),
+    and optional description (explicit membership only).
+  - Rename built-in libraries (preserving stable IDs and assignments) and
+    edit custom libraries (name, description, base classification).
+  - Reorder libraries (`Move up` / `Move down`).
+  - Hide/restore libraries; `Uncategorized` remains accessible in
+    management with no Hide or Delete actions.
+  - Delete custom libraries via inline confirmation showing the exact item
+    count to move and requiring an explicit destination (`Uncategorized` or
+    another library). Uses `mutedDestructive` icon-only delete styling.
+- Added [src/dashboard/ManageViewsDialog.tsx](src/dashboard/ManageViewsDialog.tsx):
+  - Create/edit custom views with primary library, source, collection, tag,
+    watch status, archived status, date range, search query, and sorting,
+    plus one-click `Use current filters` pre-fill.
+  - Rename and delete custom views (confirmation; items untouched).
+  - Hide and restore system views (no delete option).
+- Wired into [src/dashboard/DashboardApp.tsx](src/dashboard/DashboardApp.tsx):
+  - Replaced the hardcoded `Library views` sidebar list with live rows from
+    `useSavedViews(true)` (applying filters, query, and sort cleanly and
+    highlighting the active view).
+  - Added `Manage libraries` and `Manage views` triggers in sidebar headers
+    and a `Save view` button in the toolbar.
 
 ### Subphase 3.4.4 primary-library integration
 
@@ -175,7 +213,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **33 files, 166 tests passed** (Phase 3.4.4: `libraryId` search/filter + custom library name match, `OrganizeDialog` library subtitle + move, `EditSavedItemDialog` library assignment, `DashboardApp.nav.test.tsx` async rail fix) |
+| `npm test` | ✅ **35 files, 174 tests passed** (Phase 3.4.5: `updateCustomLibrary`, `reorderLibraries`, stale view `libraryId` cleanup, `ManageLibrariesDialog`, `ManageViewsDialog`) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -227,7 +265,8 @@ transaction — items are never deleted.
   same-row correction `2b5ab27` (nowrap compact action row), footer
   correction `58c1cc1` (space-between anchored Delete), 3.4.3 schema commit
   `c7c0923` (v3 libraries/views + primary libraryId migration), 3.4.4 base
-  commit `f18e3db` (primary-library dashboard/search integration).
-- Push status: pushed with Subphase 3.4.4 completion commit and docs update;
-  remote tip verified in the phase report. Prior base branches remain
-  available.
+  commit `f18e3db` (primary-library dashboard/search integration), 3.4.4
+  completion `b6dafd6` / docs `3394c79`, plus Subphase 3.4.5 management UI
+  commit and docs commit below.
+- Push status: pushed with Subphase 3.4.5 commit and docs update; remote
+  tip verified in the phase report. Prior base branches remain available.
