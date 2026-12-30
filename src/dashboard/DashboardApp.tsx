@@ -1300,13 +1300,13 @@ export default function DashboardApp() {
             <option value="alphabetical">Alphabetical</option>
             <option value="recently-updated">Recently updated</option>
           </select>
-          <div className="flex flex-wrap items-center gap-1">
-            <label className="text-xs text-muted-foreground">
-              From
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>From</span>
               <Input
                 aria-label="Saved date from"
                 type="date"
-                className="ml-1 h-9 w-36"
+                className="h-9 w-36"
                 value={filters.dateFrom ? new Date(filters.dateFrom).toISOString().slice(0, 10) : ''}
                 onChange={(event) =>
                   setFilters((current) => ({
@@ -1318,12 +1318,12 @@ export default function DashboardApp() {
                 }
               />
             </label>
-            <label className="text-xs text-muted-foreground">
-              To
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>To</span>
               <Input
                 aria-label="Saved date to"
                 type="date"
-                className="ml-1 h-9 w-36"
+                className="h-9 w-36"
                 value={filters.dateTo ? new Date(filters.dateTo).toISOString().slice(0, 10) : ''}
                 onChange={(event) =>
                   setFilters((current) => ({
@@ -1342,6 +1342,7 @@ export default function DashboardApp() {
               size="sm"
               variant="outline"
               aria-label="Save view"
+              className="h-9 px-3"
               onClick={() => setManageViewsState({ open: true, fromCurrent: true })}
             >
               Save view
