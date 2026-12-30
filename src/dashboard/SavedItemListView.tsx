@@ -46,7 +46,7 @@ export default function SavedItemListView({
           >
             <p className="line-clamp-1 text-sm font-medium">{item.title}</p>
             <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
-              {item.sourceName} · {libraryNameByItem?.get(item.id) ?? (item.contentType === 'other' ? 'bookmark' : item.contentType)} · {item.watchStatus.replace('-', ' ')}
+              {item.sourceName} · {libraryNameByItem?.get(item.id) ?? (item.contentType === 'other' ? 'bookmark' : item.contentType)} · {item.watchStatus.replaceAll('-', ' ')}
               {tagNamesByItem.get(item.id)?.length
                 ? ` · ${tagNamesByItem.get(item.id)!.slice(0, 3).join(', ')}`
                 : ''}
@@ -58,7 +58,7 @@ export default function SavedItemListView({
           <div className="flex shrink-0 flex-nowrap items-center gap-1">
             {parseHttpUrl(item.originalUrl) && (
               <Button asChild size="icon" variant="outline" aria-label="Open original URL">
-                <a href={item.originalUrl} target="_blank" rel="noreferrer">
+                <a href={item.originalUrl} target="_blank" rel="noopener noreferrer">
                   <ExternalLink aria-hidden />
                 </a>
               </Button>
