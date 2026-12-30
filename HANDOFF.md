@@ -27,6 +27,11 @@ started.
   immediately after Edit; list actions are explicitly nowrap too.
   Verified visually in Edge (1440px, dark): Open | Organize | Edit | trash
   on one row, no overflow.
+- Footer correction: actions now use `space-between` — Open/Organize/Edit
+  grouped left (labels hide via container query below 19.5rem card width
+  so 5–6 column layouts fit), icon-only Delete anchored bottom-right via
+  the card flex column + `mt-auto`. Edge-verified at 1440px: Delete after
+  Edit on every row, right gap = card padding, no overflow.
 The approved remaining sequence is 3.4.2 card preferences → 3.4.3 schema v3
 libraries/views services → 3.4.4 primary-library integration/UI →
 3.4.5 library/view sidebar UI → 3.4.6 save-workflow integration/final
@@ -163,6 +168,7 @@ transaction — items are never deleted.
 - Branch: `feature/phase-3.4-library-customization` (from `d1ea6e0`)
 - Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete),
   corrections commit `1a14e74` (icon-only delete + duplicate consistency),
-  same-row correction `2b5ab27` (nowrap compact action row).
+  same-row correction `2b5ab27` (nowrap compact action row), footer
+  correction `58c1cc1` (space-between anchored Delete).
 - Push status: pushed after this docs commit; remote tip verified in the
   phase report. Prior base branches remain available.
