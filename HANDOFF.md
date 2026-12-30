@@ -1,11 +1,43 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-30 (Phase 3.4.6 save-workflow integration — Phase 3.4 complete)_
+_Last updated: 2026-12-30 (Phase 4 backup, export, and restoration)_
 
 ## Current development phase
 
-**Phase 3.4 (Subphases 3.4.1–3.4.6): complete, pending user review / manual
-Chrome verification.** Phase 4 has **not** started.
+**Phase 4 — Backup, Export, and Restoration: complete, pending review.**
+Phase 5 (production readiness) has **not** started.
+
+### Phase 4 backup, export, and restoration
+
+- Backup format **v2** ([src/types/backup.ts](src/types/backup.ts)) matching
+  Dexie v3: exports `items` (with `libraryId` and classification metadata),
+  `collections`, `tags`, `series`, `itemTags`, `itemCollections`,
+  `libraries`, `savedViews`, and `preferences` with ISO-8601 timestamps and
+  deterministic ordering. Legacy **v1** JSON backups remain importable
+  (built-in libraries and system views seeded during validation).
+- Added read-only [src/db/services/integrity.ts](src/db/services/integrity.ts)
+  (`integrityCheck`) reporting orphans, dangling `seriesId`/`libraryId`
+  references, orphan episode fields, duplicate names, and mismatched
+  `normalisedUrl` values.
+- Implemented [src/services/backup/](src/services/backup/):
+  - `validate.ts`: full pre-import schema, URL safety, enum, recomputed
+    `normalisedUrl`, and relationship validation matrix (zero writes on error).
+  - `backupService.ts`: deterministic JSON export, read-only overlap
+    preview, atomic single-transaction `merge` (default; skips duplicate URLs,
+    reuses matching records, remaps IDs, preserves preferences) and `replace`
+    (with rollback on failure; rejects intra-file duplicate URLs).
+  - `csv.ts`: RFC-4180 CSV inventory export with UTF-8 BOM, CRLF endings,
+    `; ` multi-values, `library_name`, `series_title`, and ISO-8601 dates.
+  - `download.ts`: client-side file download helper.
+- Added optional `lastExportedAt?: number` on `UserPreferences` /
+  `PreferencesPatch` (no schema migration).
+- Added [src/dashboard/BackupDialog.tsx](src/dashboard/BackupDialog.tsx)
+  wired into the dashboard sidebar (expanded, collapsed icon rail tooltip,
+  and mobile drawer): Export JSON, Export CSV, last-export timestamp, file
+  import preview, error/warning display, Merge default, typed `REPLACE`
+  confirmation, and post-import summary report.
+- Also landed sidebar navigation filter-reset fix (`4fb0a6f`, merged via
+  PR #7 before Phase 4 branched off `main`).
 
 ### Subphase 3.4.6 save-workflow integration and final verification
 
@@ -241,7 +273,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **35 files, 176 tests passed** (Phase 3.4.6: custom-library confirmation in `PopupApp` & `SaveTaggingBanner`, custom-library preservation through `refreshItemMetadata`, duplicate guard verification) |
+| `npm test` | ✅ **39 files, 193 tests passed** (Phase 4: backup v2/v1 validation matrix, CSV RFC-4180 escaping + BOM/CRLF, full round-trip + `integrityCheck`, merge overlap/remap, replace rollback, 500-item large backup, `BackupDialog` UI) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -287,15 +319,7 @@ transaction — items are never deleted.
 
 ## Git
 
-- Branch: `feature/phase-3.4-library-customization` (from `d1ea6e0`)
-- Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete),
-  corrections commit `1a14e74` (icon-only delete + duplicate consistency),
-  same-row correction `2b5ab27` (nowrap compact action row), footer
-  correction `58c1cc1` (space-between anchored Delete), 3.4.3 schema commit
-  `c7c0923` (v3 libraries/views + primary libraryId migration), 3.4.4 base
-  commit `f18e3db` (primary-library dashboard/search integration), 3.4.4
-  completion `b6dafd6` / docs `3394c79`, 3.4.5 management UI `52bf12c` /
-  docs `d863b34`, toolbar alignment fix `d976278`, plus Subphase 3.4.6
-  save-workflow commit and docs commit below.
-- Push status: pushed with Subphase 3.4.6 commit and docs update; remote
-  tip verified in the phase report. Prior base branches remain available.
+- Branch: `feature/phase-4-backup` (branched from `main` at `3e0b1ca`,
+  after PR #7 merged Phase 3.4 including `4fb0a6f`)
+- Prior Phase 3.4 commits preserved in `main` history (`b3ee528` → `4fb0a6f`).
+- Push status: Phase 4 branch pushed; remote tip verified in the phase report.
