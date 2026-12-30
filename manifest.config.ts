@@ -10,7 +10,7 @@ export default defineManifest({
   manifest_version: 3,
   name: 'Personal Video Library',
   short_name: 'Video Library',
-  version: '0.1.0',
+  version: '1.0.0',
   description:
     'Save, organize, search and manage videos, movies, series, anime and playlists from across the web — locally, privately.',
   icons: {

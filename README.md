@@ -51,7 +51,35 @@ backend, and zero tracking.
 | Public-page adapters | GoPlay, KissKH | Conservative public metadata hints; no private APIs or auth scraping |
 | Any other site | Any `http`/`https` URL | Manual/link saves store URL + derived source/title; page saves extract available OG/JSON-LD/title metadata |
 
-## Installation
+## Install from GitHub Releases
+
+This is an **unpacked / developer-mode installation**, not a Chrome Web Store
+installation. You do **not** need Node.js, npm, Git, or any development tools.
+
+1. Open the repository's **Releases** page on GitHub.
+2. Under the latest release (**`v1.0.0`**), download **`Personal-Video-Library-v1.0.0.zip`**.
+3. **Extract the ZIP file** into a permanent folder on your computer (for example, `Documents/Personal-Video-Library-v1.0.0`). Do **not** load the ZIP directly, and do not delete or move the folder after installing.
+4. Open **Google Chrome**.
+5. Navigate to `chrome://extensions`.
+6. Enable **Developer mode** using the toggle in the top-right corner.
+7. Click **Load unpacked**.
+8. Select the extracted folder that contains **`manifest.json`**.
+9. Confirm **Personal Video Library** appears in your extensions list (version `1.0.0`).
+
+### Updating to a newer release
+
+1. Download the newer release ZIP from GitHub Releases and extract it.
+2. Either replace the contents of your existing permanent folder with the newly extracted files (keeping the same folder path so your local IndexedDB library is preserved) and click **Reload** on `chrome://extensions`, **or** export a JSON backup first via **Backup & Restore** before loading the new folder and importing your backup.
+3. Because this is an unpacked extension, Chrome will not auto-update it.
+
+### Troubleshooting
+
+- **Missing `manifest.json` / could not load extension:** Make sure you extracted the ZIP first and selected the folder that directly contains `manifest.json` (not the ZIP file itself, and not a parent folder).
+- **Selected the wrong folder:** Remove the failed entry on `chrome://extensions`, click **Load unpacked** again, and select the folder where `manifest.json` sits directly inside.
+- **Extension loading errors:** Check the **Errors** button on the extension card in `chrome://extensions`. Ensure every file from the ZIP stayed together in the same folder.
+- **Chrome disabled or removed the extension:** Chrome disables unpacked extensions if their source folder is moved, renamed, or deleted. Keep the extracted folder in a permanent location and load it again if needed. Always export periodic JSON backups via **Backup & Restore**.
+
+## Build from source (developers)
 
 Prerequisites: [Node.js](https://nodejs.org/) 20+ (developed on Node 22) and a Chromium browser supporting Manifest V3 (Chrome or Edge).
 

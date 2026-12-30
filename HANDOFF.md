@@ -1,11 +1,39 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-30 (Phase 5 testing, refinement, and production readiness)_
+_Last updated: 2026-12-30 (Phase 6 GitHub Release v1.0.0 packaging)_
 
 ## Current development phase
 
-**Phase 5 — Testing, Refinement, and Production Readiness: complete
-(committed locally, not pushed).** All Phases 1–5 are implemented.
+**Phase 6 — GitHub Release v1.0.0 Build and Distribution Packaging: package
+prepared locally (not pushed, not published).** Awaiting user approval to
+push, merge, tag, and publish the GitHub Release.
+
+### Phase 6 release packaging summary
+
+- Bumped extension version from `0.1.0` to `1.0.0` in
+  [package.json](package.json) and [manifest.config.ts](manifest.config.ts).
+- Added zero-dependency packaging script
+  [scripts/release-package.mjs](scripts/release-package.mjs) (`npm run release:package`):
+  - Runs `npm run build`
+  - Validates `dist/manifest.json` (MV3, version match, minimal permissions
+    `activeTab`, `scripting`, `contextMenus`, no `host_permissions`), all
+    referenced assets + `content/extractor.js`, HTML local refs, and absence
+    of dev/secret files
+  - Builds `release/Personal-Video-Library-v1.0.0.zip` with cross-platform
+    `/` entry paths and `manifest.json` at the root
+  - Extracts to a temp folder and independently re-validates the ZIP
+- Release artifact generated locally (git-ignored via `release/` and `*.zip`):
+  - Path: `release/Personal-Video-Library-v1.0.0.zip`
+  - Size: `181689 bytes (177.4 KB)`
+  - Entries: `20` files (`manifest.json` at ZIP root)
+- Added **Install from GitHub Releases**, update steps, and troubleshooting
+  to [README.md](README.md); drafted release notes in
+  [RELEASE_NOTES_v1.0.0.md](RELEASE_NOTES_v1.0.0.md); updated
+  [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+- Updated [eslint.config.js](eslint.config.js) to ignore `release` and set
+  Node globals for `scripts/**/*.mjs`.
+- Manual Chrome GUI Load-unpacked verification of the extracted ZIP remains
+  a manual step before publishing.
 
 ### Phase 5 audit, fixes, and final verification
 
@@ -299,7 +327,7 @@ transaction — items are never deleted.
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
 | `npm test` | ✅ **40 files, 195 tests passed** (Phase 5: full 15-step end-to-end journey test + `VersionError` fallback check; ESLint 0 errors, 0 warnings) |
-| `npm run build` | ✅ production build succeeded |
+| `npm run release:package` | ✅ **`release/Personal-Video-Library-v1.0.0.zip` — 20 entries, `manifest.json` at root, 181689 bytes (177.4 KB)** |
 | Manual Chrome | Not performed; manual steps below |
 
 ## Files changed
@@ -344,7 +372,7 @@ transaction — items are never deleted.
 
 ## Git
 
-- Branch: `feature/phase-5-production` (branched from `feature/phase-4-backup`
-  at `4618b5f`, which branches from `main` at `3e0b1ca`).
-- Push status: **committed locally only — not pushed** (per Prompt 5 rule:
-  "Do not push to a remote repository unless explicitly instructed").
+- Branch: `feature/phase-6-github-release` (branched from
+  `feature/phase-5-production` at `3603be2`, which is pushed to `origin`).
+- Push status: **committed locally only — not pushed**; GitHub Release not
+  created or published (awaiting explicit approval).

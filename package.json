@@ -1,7 +1,7 @@
 {
   "name": "personal-video-library",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "release:package": "node scripts/release-package.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.6",
