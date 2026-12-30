@@ -1436,9 +1436,9 @@ export default function DashboardApp() {
                     </p>
                   )}
 
-                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+                  <div className="mt-auto flex flex-nowrap items-center gap-1.5 pt-3">
                     {parseHttpUrl(item.originalUrl) && (
-                      <Button asChild size="sm" variant="outline">
+                      <Button asChild size="sm" variant="outline" className="px-2">
                         <a href={item.originalUrl} target="_blank" rel="noreferrer">
                           <ExternalLink aria-hidden /> Open
                         </a>
@@ -1447,6 +1447,7 @@ export default function DashboardApp() {
                     <Button
                       size="sm"
                       variant={expandedItemId === item.id ? 'secondary' : 'ghost'}
+                      className="px-2"
                       aria-expanded={expandedItemId === item.id}
                       onClick={() =>
                         setExpandedItemId((current) =>
@@ -1459,6 +1460,7 @@ export default function DashboardApp() {
                     <Button
                       size="sm"
                       variant="ghost"
+                      className="px-2"
                       onClick={() => setEditingItem(item)}
                     >
                       Edit

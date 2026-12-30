@@ -53,7 +53,7 @@ export default function SavedItemListView({
                 : ''}
             </p>
           </button>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1">
             {parseHttpUrl(item.originalUrl) && (
               <Button asChild size="icon" variant="outline" aria-label="Open original URL">
                 <a href={item.originalUrl} target="_blank" rel="noreferrer">
