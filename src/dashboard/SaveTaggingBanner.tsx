@@ -11,6 +11,7 @@ import { normaliseNameKey } from '../utils/text';
 
 interface SaveTaggingBannerProps {
   itemId: string;
+  duplicate?: boolean;
   onClose: () => void;
 }
 
@@ -20,7 +21,7 @@ interface SaveTaggingBannerProps {
  * is optional and closing (or skipping) never undoes the save. Suggestions
  * remain available later in the dashboard Organize panel.
  */
-export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBannerProps) {
+export default function SaveTaggingBanner({ itemId, duplicate = false, onClose }: SaveTaggingBannerProps) {
   const item = useItem(itemId);
   const preferences = usePreferences();
   const assignedTags = useLiveQuery(() => tagsForItem(itemId), [itemId]);
@@ -112,6 +113,48 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
       setClassificationError('Type could not be changed. The saved item remains in your library.');
     }
   };
+
+  if (duplicate) {
+    return (
+      <section
+        aria-label="Already in your library"
+        className="mb-4 rounded-lg border border-warning/40 bg-warning/10 p-4"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold">Already in your library.</h3>
+            {item && (
+              <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
+                {item.title} · {item.sourceName}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="Close tagging"
+            onClick={onClose}
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+        <div className="mt-3">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              document
+                .querySelector(`[data-item-id="${itemId}"]`)
+                ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            }}
+          >
+            Open existing item
+          </Button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

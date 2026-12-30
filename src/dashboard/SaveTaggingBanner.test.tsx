@@ -54,6 +54,24 @@ describe('SaveTaggingBanner (keyboard-shortcut tagging page)', () => {
     expect(await tagsForItem(saved.itemId)).toHaveLength(0);
   });
 
+  it('duplicate mode shows already-saved notice without suggestions or classification prompts', async () => {
+    const saved = await saveItem({
+      originalUrl: 'https://example.com/duplicate-banner',
+      title: 'Python Django Tutorial',
+      classificationConfidence: 'low',
+    });
+    const onClose = vi.fn();
+    render(<SaveTaggingBanner itemId={saved.itemId} duplicate onClose={onClose} />);
+    expect(await screen.findByText('Already in your library.')).toBeTruthy();
+    expect(screen.queryByText('Suggested tags')).toBeNull();
+    expect(screen.queryByText('What are you saving?')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add selected tags' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open existing item' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close tagging' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(await getItem(saved.itemId)).toBeDefined();
+  });
+
   it('untouched Confirm applies the displayed suggested type as an explicit user choice', async () => {
     const saved = await saveItem({
       originalUrl: 'https://example.com/low-movie',

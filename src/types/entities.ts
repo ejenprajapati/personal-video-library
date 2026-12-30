@@ -18,6 +18,10 @@ export type WatchStatus =
 
 export type ViewMode = 'grid' | 'list';
 
+export type CardSize = 'small' | 'medium' | 'large';
+
+export type MaxColumns = 2 | 3 | 4 | 5 | 6;
+
 export type SortOrder =
   | 'created-desc'
   | 'created-asc'
@@ -108,6 +112,10 @@ export interface UserPreferences {
   sidebarCollapsed?: boolean;
   /** Theme selection (Phase 2.2). Absent means 'system' (OS preference). */
   theme?: ThemePreference;
+  /** Dashboard card density (Phase 3.4.2). Absent means 'medium'. */
+  cardSize?: CardSize;
+  /** Maximum grid columns on wide screens (Phase 3.4.2). Absent means 4. */
+  maxColumns?: MaxColumns;
   createdAt: number;
   updatedAt: number;
 }

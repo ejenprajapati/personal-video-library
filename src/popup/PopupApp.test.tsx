@@ -13,7 +13,7 @@ import { updatePreferences } from '../db/services/preferences';
  */
 function installChromeMock(
   saveTitle: string,
-  options?: { classificationConfidence?: 'low' },
+  options?: { classificationConfidence?: 'low'; forceDuplicate?: boolean },
 ) {
   const sendMessage = vi.fn(
     async (request: { type: string; requestId: string }) => {
@@ -23,7 +23,11 @@ function installChromeMock(
         fromPage: true,
         classificationConfidence: options?.classificationConfidence,
       });
-      return { status: 'saved', requestId: request.requestId, itemId: saved.item.id };
+      return {
+        status: options?.forceDuplicate ? 'duplicate' : 'saved',
+        requestId: request.requestId,
+        itemId: saved.item.id,
+      };
     },
   );
   vi.stubGlobal('chrome', {
@@ -128,6 +132,20 @@ describe('PopupApp save-time tag selection', () => {
       const [item] = await listAllItems();
       expect((await getItem(item!.id))?.classificationSource).toBe('user');
     });
+  });
+
+  it('duplicate save shows already-saved state without suggestions or classification prompts', async () => {
+    installChromeMock('Complete Python Django REST API Tutorial', {
+      classificationConfidence: 'low',
+      forceDuplicate: true,
+    });
+    render(<PopupApp />);
+    await saveFromPopup();
+    expect(await screen.findByText('Already in your library.')).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(screen.queryByText('Suggested tags')).toBeNull();
+    expect(screen.queryByText('What type of content are you saving?')).toBeNull();
+    expect(await listAllItems()).toHaveLength(1);
   });
 
   it('shows no tagging interface when there are no suggestions', async () => {

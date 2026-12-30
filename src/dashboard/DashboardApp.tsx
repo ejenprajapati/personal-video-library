@@ -9,6 +9,7 @@ import {
 import {
   AlertTriangle,
   ExternalLink,
+  Settings2,
   Folder,
   Globe,
   LayoutGrid,
@@ -34,7 +35,13 @@ import { useLibrarySearch } from '../hooks/useLibrarySearch';
 import type { LibraryFilters, LibrarySort } from '../services/search/types';
 import EditSavedItemDialog from './EditSavedItemDialog';
 import SavedItemListView from './SavedItemListView';
-import type { SavedItem, ThemePreference, WatchStatus } from '../types/entities';
+import type {
+  CardSize,
+  MaxColumns,
+  SavedItem,
+  ThemePreference,
+  WatchStatus,
+} from '../types/entities';
 import SaveTaggingBanner from './SaveTaggingBanner';
 import ItemThumbnail from '../components/ItemThumbnail';
 import {
@@ -68,6 +75,23 @@ type Selection =
   | { kind: 'source'; key: string }
   | { kind: 'collection'; id: string }
   | { kind: 'series'; id: string };
+
+const GRID_COLUMNS_CLASS: Record<MaxColumns, string> = {
+  2: 'grid-cols-1 sm:grid-cols-2',
+  3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+  4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+  5: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5',
+  6: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6',
+};
+
+const CARD_LAYOUT_CLASS: Record<
+  CardSize,
+  { gap: string; padding: string; title: string }
+> = {
+  small: { gap: 'gap-3', padding: 'p-2', title: 'text-[13px] leading-snug min-h-9' },
+  medium: { gap: 'gap-4', padding: 'p-3', title: 'text-sm min-h-10' },
+  large: { gap: 'gap-6', padding: 'p-4', title: 'text-base min-h-12' },
+};
 
 type FormMessage =
   | { kind: 'saved' | 'duplicate'; itemId: string }
@@ -136,6 +160,9 @@ export default function DashboardApp() {
   const [taggingItemId, setTaggingItemId] = useState<string | null>(() =>
     initialParam('tagging') === '1' ? initialParam('itemId') : null,
   );
+  const [taggingDuplicate, setTaggingDuplicate] = useState(
+    () => initialParam('duplicate') === '1',
+  );
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [manualUrl, setManualUrl] = useState('');
   const [manualTitle, setManualTitle] = useState('');
@@ -176,13 +203,27 @@ export default function DashboardApp() {
     void updatePreferences({ viewMode: next }).catch(() => undefined);
   };
 
+  // Phase 3.4.2 layout preferences: defaults Medium / 4 columns.
+  const [cardSizeOverride, setCardSizeOverride] = useState<CardSize | null>(null);
+  const [maxColumnsOverride, setMaxColumnsOverride] = useState<MaxColumns | null>(null);
+  const cardSize: CardSize = cardSizeOverride ?? preferences?.cardSize ?? 'medium';
+  const maxColumns: MaxColumns = maxColumnsOverride ?? preferences?.maxColumns ?? 4;
+  const [layoutSettingsOpen, setLayoutSettingsOpen] = useState(false);
+
+  const setCardLayoutPreference = (patch: { cardSize?: CardSize; maxColumns?: MaxColumns }) => {
+    if (patch.cardSize) setCardSizeOverride(patch.cardSize);
+    if (patch.maxColumns) setMaxColumnsOverride(patch.maxColumns);
+    void updatePreferences(patch).catch(() => undefined);
+  };
+
   // Focus/error deep links are consumed once, then cleaned from the URL.
   useEffect(() => {
-    if (initialParam('itemId') || initialParam('saveError') || initialParam('tagging')) {
+    if (initialParam('itemId') || initialParam('saveError') || initialParam('tagging') || initialParam('duplicate')) {
       const cleaned = new URL(globalThis.location.href);
       cleaned.searchParams.delete('itemId');
       cleaned.searchParams.delete('saveError');
       cleaned.searchParams.delete('tagging');
+      cleaned.searchParams.delete('duplicate');
       globalThis.history.replaceState(null, '', cleaned.toString());
     }
   }, []);
@@ -333,13 +374,14 @@ export default function DashboardApp() {
       });
       setFormMessage({ kind: result.status, itemId: result.itemId });
       setFocusedItemId(result.itemId);
-      // Save-time tagging where practical: open the Organize panel so
-      // smart-tag suggestions are immediately accept/rejectable. The item
-      // is already persisted — closing/skipping changes nothing saved.
-      setExpandedItemId(result.itemId);
-      if (result.status === 'saved' || result.status === 'duplicate') {
+      // Save-time tagging only for genuinely new items. Duplicates keep the
+      // focused card + "Already in your library" message and never trigger
+      // the new-save tag-suggestion flow.
+      if (result.status === 'saved') {
+        setExpandedItemId(result.itemId);
         const saved = await getItem(result.itemId);
         if (saved?.classificationConfidence === 'low') {
+          setTaggingDuplicate(false);
           setTaggingItemId(result.itemId);
         }
       }
@@ -763,7 +805,7 @@ export default function DashboardApp() {
                     <button
                       type="button"
                       aria-label={`Delete collection ${collection.name}`}
-                      className="px-1 text-muted-foreground hover:text-destructive"
+                      className="rounded px-1 text-destructive-muted-fg hover:bg-destructive-muted-bg hover:text-destructive-muted-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
                       onClick={() =>
                         void sidebarRun(async () => {
                           if (
@@ -849,7 +891,7 @@ export default function DashboardApp() {
                 <button
                   type="button"
                   aria-label={`Delete series ${series.title}`}
-                  className="px-1 text-muted-foreground hover:text-destructive"
+                  className="rounded px-1 text-destructive-muted-fg hover:bg-destructive-muted-bg hover:text-destructive-muted-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
                   onClick={() =>
                     void sidebarRun(async () => {
                       if (
@@ -963,13 +1005,17 @@ export default function DashboardApp() {
           <SaveTaggingBanner
             key={taggingItemId}
             itemId={taggingItemId}
-            onClose={() => setTaggingItemId(null)}
+            duplicate={taggingDuplicate}
+            onClose={() => {
+              setTaggingItemId(null);
+              setTaggingDuplicate(false);
+            }}
           />
         )}
         {saveError && (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+            className="mb-4 flex items-start gap-2 rounded-md bg-destructive-muted-bg p-3 text-sm text-destructive-muted-fg"
           >
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="flex-1">{saveError}</span>
@@ -1178,6 +1224,79 @@ export default function DashboardApp() {
             >
               <Menu className="size-4" aria-hidden />
             </Button>
+            <div className="relative">
+              <Button
+                type="button"
+                size="icon"
+                variant={layoutSettingsOpen ? 'secondary' : 'ghost'}
+                aria-label="Layout settings"
+                aria-expanded={layoutSettingsOpen}
+                aria-controls="layout-settings-panel"
+                onClick={() => setLayoutSettingsOpen((current) => !current)}
+              >
+                <Settings2 className="size-4" aria-hidden />
+              </Button>
+              {layoutSettingsOpen && (
+                <>
+                  <div
+                    aria-hidden
+                    className="fixed inset-0 z-30"
+                    onClick={() => setLayoutSettingsOpen(false)}
+                  />
+                  <div
+                    id="layout-settings-panel"
+                    role="dialog"
+                    aria-label="Layout settings"
+                    className="absolute top-full right-0 z-40 mt-2 w-64 rounded-lg border border-border bg-card p-3 text-card-foreground shadow-lg"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') setLayoutSettingsOpen(false);
+                    }}
+                  >
+                    <div className="space-y-3">
+                      <div>
+                        <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+                          Card size
+                        </p>
+                        <div className="flex gap-1" role="group" aria-label="Card size">
+                          {(['small', 'medium', 'large'] as CardSize[]).map((size) => (
+                            <Button
+                              key={size}
+                              type="button"
+                              size="sm"
+                              variant={cardSize === size ? 'secondary' : 'ghost'}
+                              aria-pressed={cardSize === size}
+                              onClick={() => setCardLayoutPreference({ cardSize: size })}
+                              className="flex-1 capitalize"
+                            >
+                              {size}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="block text-xs font-medium text-muted-foreground">
+                        Maximum cards per row
+                        <select
+                          aria-label="Maximum cards per row"
+                          value={maxColumns}
+                          onChange={(event) =>
+                            setCardLayoutPreference({
+                              maxColumns: Number(event.target.value) as MaxColumns,
+                            })
+                          }
+                          className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                        >
+                          {[2, 3, 4, 5, 6].map((value) => (
+                            <option key={value} value={value}>
+                              {value}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1206,7 +1325,7 @@ export default function DashboardApp() {
               <Button
                 type="button"
                 size="sm"
-                variant="destructive"
+                variant="mutedDestructive"
                 onClick={() => setConfirmBulkDelete(true)}
               >
                 Delete selected
@@ -1240,7 +1359,7 @@ export default function DashboardApp() {
             onDelete={(item) => void handleDelete(item.id, item.title)}
           />
         ) : (
-          <ul className="mt-6 grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className={cn('mt-6 grid auto-rows-fr', GRID_COLUMNS_CLASS[maxColumns], CARD_LAYOUT_CLASS[cardSize].gap)}>
             {visibleItems.map((item) => {
               const itemTags = tagsByItem.get(item.id) ?? [];
               const itemCollections = collectionsByItem.get(item.id) ?? [];
@@ -1250,8 +1369,10 @@ export default function DashboardApp() {
               return (
                 <li
                   key={item.id}
+                  data-item-id={item.id}
                   className={cn(
-                    'flex h-full flex-col rounded-lg border border-border bg-card p-3 text-card-foreground',
+                    '@container flex h-full flex-col rounded-lg border border-border bg-card text-card-foreground',
+                    CARD_LAYOUT_CLASS[cardSize].padding,
                     focusedItemId === item.id && 'ring-2 ring-ring',
                     bulkActive &&
                       selectedIdSet.has(item.id) &&
@@ -1273,7 +1394,7 @@ export default function DashboardApp() {
                       </label>
                     )}
                   </div>
-                  <h3 className="mt-3 line-clamp-2 min-h-10 text-sm font-medium">{item.title}</h3>
+                  <h3 className={cn('mt-3 line-clamp-2 font-medium', CARD_LAYOUT_CLASS[cardSize].title)}>{item.title}</h3>
                   <label className="mt-2 flex items-center gap-2 text-xs">
                     <span className="text-muted-foreground">Watch status</span>
                     <select
@@ -1315,40 +1436,55 @@ export default function DashboardApp() {
                     </p>
                   )}
 
-                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
-                    {parseHttpUrl(item.originalUrl) && (
-                      <Button asChild size="sm" variant="outline">
-                        <a href={item.originalUrl} target="_blank" rel="noreferrer">
-                          <ExternalLink aria-hidden /> Open
-                        </a>
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                    <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
+                      {parseHttpUrl(item.originalUrl) && (
+                        <Button asChild size="sm" variant="outline" className="shrink-0 px-2">
+                          <a
+                            href={item.originalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label="Open"
+                          >
+                            <ExternalLink aria-hidden />{' '}
+                            <span className="pvl-action-label">Open</span>
+                          </a>
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant={expandedItemId === item.id ? 'secondary' : 'ghost'}
+                        className="shrink-0 px-2"
+                        aria-label="Organize"
+                        aria-expanded={expandedItemId === item.id}
+                        onClick={() =>
+                          setExpandedItemId((current) =>
+                            current === item.id ? null : item.id,
+                          )
+                        }
+                      >
+                        <SlidersHorizontal aria-hidden />{' '}
+                        <span className="pvl-action-label">Organize</span>
                       </Button>
-                    )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="shrink-0 px-2"
+                        aria-label="Edit"
+                        onClick={() => setEditingItem(item)}
+                      >
+                        <Pencil aria-hidden /> <span className="pvl-action-label">Edit</span>
+                      </Button>
+                    </div>
                     <Button
-                      size="sm"
-                      variant={expandedItemId === item.id ? 'secondary' : 'ghost'}
-                      aria-expanded={expandedItemId === item.id}
-                      onClick={() =>
-                        setExpandedItemId((current) =>
-                          current === item.id ? null : item.id,
-                        )
-                      }
-                    >
-                      <SlidersHorizontal aria-hidden /> Organize
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setEditingItem(item)}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
+                      size="icon"
+                      variant="mutedDestructive"
+                      className="h-8 w-8 shrink-0 px-0"
+                      title="Delete"
                       onClick={() => void handleDelete(item.id, item.title)}
                       aria-label={`Delete ${item.title}`}
                     >
-                      <Trash2 aria-hidden /> Delete
+                      <Trash2 aria-hidden />
                     </Button>
                   </div>
                 </li>
@@ -1438,7 +1574,7 @@ export default function DashboardApp() {
               </Button>
               <Button
                 type="button"
-                variant="destructive"
+                variant="mutedDestructive"
                 onClick={() => void handleConfirmBulkDelete()}
               >
                 Delete permanently

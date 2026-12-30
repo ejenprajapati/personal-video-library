@@ -1,11 +1,37 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 3.4.1 confirmation fix)_
+_Last updated: 2026-12-29 (Phase 3.4.2 layout preferences)_
 
 ## Current development phase
 
-**Phase 3.4.1 — Content-Type Confirmation Fix: complete, pending review.**
-Subphase 3.4.2 (card layout preferences/delete styling) has **not** started.
+**Phase 3.4.2 — Card Layout Preferences + Muted Delete Styling: complete,
+pending review.** Subphase 3.4.3 (schema v3 libraries/views) has **not**
+started.
+
+### Subphase 3.4.2 layout
+
+- Optional preferences `cardSize` (`small|medium|large`, default medium)
+  and `maxColumns` (2–6, default 4) persist via the existing preferences
+  record; no migration.
+- Layout Settings popover sits beside grid/list controls.
+- Responsive literal grid class maps cap columns by viewport: 1 on small,
+  2 from tablet, 3 at lg, then up to the user maximum at xl/2xl. Card size
+  changes grid gap, card padding and title scale while thumbnails remain
+  fixed 16:9 and list mode is unaffected.
+- Added muted destructive button treatment for item/list/bulk/confirm and
+  sidebar delete actions; deletion logic/confirmations unchanged.
+- Follow-up correction: the card action row used `flex-wrap` with standard
+  button padding, so the icon-only Delete wrapped under Edit at desktop
+  card widths. The row is now a single `flex-nowrap` container with
+  compact `px-2` Open/Organize/Edit buttons and the 32px Delete icon
+  immediately after Edit; list actions are explicitly nowrap too.
+  Verified visually in Edge (1440px, dark): Open | Organize | Edit | trash
+  on one row, no overflow.
+- Footer correction: actions now use `space-between` — Open/Organize/Edit
+  grouped left (labels hide via container query below 19.5rem card width
+  so 5–6 column layouts fit), icon-only Delete anchored bottom-right via
+  the card flex column + `mt-auto`. Edge-verified at 1440px: Delete after
+  Edit on every row, right gap = card padding, no overflow.
 The approved remaining sequence is 3.4.2 card preferences → 3.4.3 schema v3
 libraries/views services → 3.4.4 primary-library integration/UI →
 3.4.5 library/view sidebar UI → 3.4.6 save-workflow integration/final
@@ -16,6 +42,23 @@ built-ins are renameable/hideable (restorable), Uncategorized is a hidden
 stable system library that cannot be deleted, and custom-library deletion
 requires an explicit destination (Uncategorized or another library) in a
 transaction — items are never deleted.
+
+### Subphase 3.4.2 corrections (card actions + duplicate handling)
+
+- Card/list Delete is now icon-only (trash), muted-red token styling in
+  both themes (dark: `#3B2024` bg / `#F0A0A8` fg / `#63343B` border /
+  `#51272D` hover via `destructive-muted-*` tokens; light values derive
+  from the existing destructive color), with `title="Delete"` tooltip and
+  accessible label. Confirmation behaviour unchanged.
+- Root cause of inconsistent duplicates: the keyboard handler opened the
+  tagging page for **both** `saved` and `duplicate` results and the banner
+  always rendered the new-save suggestion UI; popup also rendered
+  suggestions/classification for duplicates. All entry points now share
+  the same service result: duplicates show “Already in your library.” with
+  an Open-existing action and **no** tag suggestions, classification
+  prompt, metadata overwrite, or second record. Context-menu uncertain
+  *new* saves still open confirmation; duplicates open the already-saved
+  dashboard page. Manual duplicates no longer auto-open Organize.
 
 ### Subphase 3.4.1 root cause and fix
 
@@ -76,7 +119,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **30 files, 146 tests passed** (Phase 3.4.1: untouched-confirm banner + popup, changed selection, detach-cancel preservation) |
+| `npm test` | ✅ **31 files, 151 tests passed** (Phase 3.4.2 layout + corrections: icon-only muted delete, duplicate keyboard/context/popup/banner handling with no suggestions or second record) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -111,6 +154,9 @@ transaction — items are never deleted.
 4. Reclassify a saved item through Edit, refresh/close/reopen, verify the
    explicit choice survives refresh.
 5. Repeat duplicate saves and verify no second item appears.
+   Every entry point (popup, Alt+Shift+S, context menu, manual) must say
+   “Already in your library.” with no tag suggestions and no second record;
+   card/list Delete is a trash-icon-only muted-red button (tooltip “Delete”).
 6. On an uncertain save, click Confirm **without touching the dropdown**
    (accepting the displayed suggestion) and verify the type is recorded
    as an explicit user choice; then try changing the type first and
@@ -120,6 +166,9 @@ transaction — items are never deleted.
 ## Git
 
 - Branch: `feature/phase-3.4-library-customization` (from `d1ea6e0`)
-- Subphase 3.4.1 commit: `b3ee528` (confirmation fix + handoff this commit)
+- Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete),
+  corrections commit `1a14e74` (icon-only delete + duplicate consistency),
+  same-row correction `2b5ab27` (nowrap compact action row), footer
+  correction `58c1cc1` (space-between anchored Delete).
 - Push status: pushed after this docs commit; remote tip verified in the
   phase report. Prior base branches remain available.

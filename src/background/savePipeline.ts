@@ -219,11 +219,14 @@ export async function saveLinkUrl(
  * confirmed save/duplicate result; a failure to open the page is swallowed
  * here — the item stays saved and suggestions remain in Organize.
  */
-export async function openTaggingPage(itemId: string): Promise<void> {
+export async function openTaggingPage(
+  itemId: string,
+  duplicate = false,
+): Promise<void> {
   try {
     const base = chrome.runtime.getURL('src/dashboard/index.html');
     await chrome.tabs.create({
-      url: `${base}?itemId=${encodeURIComponent(itemId)}&tagging=1`,
+      url: `${base}?itemId=${encodeURIComponent(itemId)}&tagging=1${duplicate ? '&duplicate=1' : ''}`,
     });
   } catch {
     // Item is already persisted; tagging stays available in Organize.

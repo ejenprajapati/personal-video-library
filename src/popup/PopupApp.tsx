@@ -79,7 +79,7 @@ export default function PopupApp() {
   );
 
   const suggestions = useMemo(() => {
-    if (!savedItem || !assignedTags || preferences?.smartTagsEnabled === false) {
+    if (!savedItem || !assignedTags || preferences?.smartTagsEnabled === false || state.phase !== 'saved') {
       return [];
     }
     return suggestTags({
@@ -90,7 +90,7 @@ export default function PopupApp() {
       contentType: savedItem.contentType,
       existingTagNames: assignedTags.map((tag) => tag.name),
     });
-  }, [savedItem, assignedTags, preferences]);
+  }, [savedItem, assignedTags, preferences, state.phase]);
 
   const selectedKeys = useMemo(() => {
     if (tagSelectionState.itemId === savedItemId && tagSelectionState.keys) {
@@ -255,7 +255,7 @@ export default function PopupApp() {
         {state.phase === 'duplicate' && (
           <p className="flex items-center gap-2 text-sm text-warning" role="status">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
-            Already saved.
+            Already in your library.
             <button
               type="button"
               className="font-medium underline"
@@ -273,7 +273,7 @@ export default function PopupApp() {
             </button>
           </p>
         )}
-        {savedItemId && savedItem?.classificationConfidence === 'low' && !classificationApplied && (
+        {savedItemId && state.phase === 'saved' && savedItem?.classificationConfidence === 'low' && !classificationApplied && (
           <div className="space-y-2 rounded-md border border-border p-3">
             <p className="text-sm font-medium">What type of content are you saving?</p>
             {savedItem && (
@@ -334,7 +334,7 @@ export default function PopupApp() {
             Added tags: {appliedNames.join(', ')}
           </p>
         )}
-        {savedItemId && !appliedNames && !isSkippedForItem && suggestions.length > 0 && (
+        {savedItemId && state.phase === 'saved' && !appliedNames && !isSkippedForItem && suggestions.length > 0 && (
           <div className="space-y-2" aria-label="Suggested tags">
             <TagEditor
               assignedTags={assignedTags ?? []}

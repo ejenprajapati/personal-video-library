@@ -167,6 +167,7 @@ describe('keyboard shortcut save (Alt+Shift+S)', () => {
 
     const [url] = createdUrls();
     expect(url).toContain('tagging=1');
+    expect(url).toContain('duplicate=1');
     expect(url).toContain(`itemId=${seeded.itemId}`);
     expect(await listAllItems()).toHaveLength(1);
     const item = await getItem(seeded.itemId);
@@ -198,5 +199,19 @@ describe('context-menu saves remain interaction-free', () => {
       expect(await listAllItems()).toHaveLength(1);
     });
     expect(createdUrls().some((url) => url.includes('tagging=1'))).toBe(true);
+
+    // Repeating the same context-menu save is a duplicate: it must open the
+    // already-saved page (duplicate=1) and never create a second record.
+    const callsBefore = tabsCreateMock.mock.calls.length;
+    captured.menu?.(
+      { menuItemId: 'pvl-save-link', linkUrl: 'https://example.com/ctx-video' },
+      { id: 7 },
+    );
+    await vi.waitFor(() => {
+      expect(tabsCreateMock.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+    const urls = createdUrls();
+    expect(urls[urls.length - 1]).toContain('duplicate=1');
+    expect(await listAllItems()).toHaveLength(1);
   });
 });

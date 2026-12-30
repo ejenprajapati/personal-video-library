@@ -26,6 +26,7 @@ export default function SavedItemListView({
       {items.map((item) => (
         <li
           key={item.id}
+          data-item-id={item.id}
           className="flex items-center gap-3 rounded-lg border border-border bg-card p-2 text-card-foreground"
         >
           <button
@@ -52,7 +53,7 @@ export default function SavedItemListView({
                 : ''}
             </p>
           </button>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1">
             {parseHttpUrl(item.originalUrl) && (
               <Button asChild size="icon" variant="outline" aria-label="Open original URL">
                 <a href={item.originalUrl} target="_blank" rel="noreferrer">
@@ -71,7 +72,8 @@ export default function SavedItemListView({
             </Button>
             <Button
               size="icon"
-              variant="ghost"
+              variant="mutedDestructive"
+              className="h-8 w-8 px-0"
               onClick={() => onDelete(item)}
               aria-label={`Delete ${item.title}`}
               title="Delete"
