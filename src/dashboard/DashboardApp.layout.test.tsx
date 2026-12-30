@@ -58,9 +58,11 @@ describe('Dashboard layout preferences', () => {
     expect(button.className).toContain('bg-destructive-muted-bg');
     expect(button.className).toContain('border-destructive-muted-border');
     expect(button.textContent?.trim()).toBe('');
-    // Same-row layout: Delete shares the nowrap action container with Edit.
+    // Footer layout: Delete anchored right in the justify-between footer;
+    // Edit sits in the left group inside that same footer.
     const editButton = screen.getByRole('button', { name: 'Edit' });
-    expect(button.parentElement).toBe(editButton.parentElement);
-    expect(button.parentElement?.className).toContain('flex-nowrap');
+    expect(button.parentElement?.className).toContain('justify-between');
+    expect(editButton.parentElement?.parentElement).toBe(button.parentElement);
+    expect(editButton.parentElement?.className).toContain('flex-nowrap');
   });
 });

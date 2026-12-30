@@ -1371,7 +1371,7 @@ export default function DashboardApp() {
                   key={item.id}
                   data-item-id={item.id}
                   className={cn(
-                    'flex h-full flex-col rounded-lg border border-border bg-card text-card-foreground',
+                    '@container flex h-full flex-col rounded-lg border border-border bg-card text-card-foreground',
                     CARD_LAYOUT_CLASS[cardSize].padding,
                     focusedItemId === item.id && 'ring-2 ring-ring',
                     bulkActive &&
@@ -1436,39 +1436,50 @@ export default function DashboardApp() {
                     </p>
                   )}
 
-                  <div className="mt-auto flex flex-nowrap items-center gap-1.5 pt-3">
-                    {parseHttpUrl(item.originalUrl) && (
-                      <Button asChild size="sm" variant="outline" className="px-2">
-                        <a href={item.originalUrl} target="_blank" rel="noreferrer">
-                          <ExternalLink aria-hidden /> Open
-                        </a>
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                    <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
+                      {parseHttpUrl(item.originalUrl) && (
+                        <Button asChild size="sm" variant="outline" className="shrink-0 px-2">
+                          <a
+                            href={item.originalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label="Open"
+                          >
+                            <ExternalLink aria-hidden />{' '}
+                            <span className="pvl-action-label">Open</span>
+                          </a>
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant={expandedItemId === item.id ? 'secondary' : 'ghost'}
+                        className="shrink-0 px-2"
+                        aria-label="Organize"
+                        aria-expanded={expandedItemId === item.id}
+                        onClick={() =>
+                          setExpandedItemId((current) =>
+                            current === item.id ? null : item.id,
+                          )
+                        }
+                      >
+                        <SlidersHorizontal aria-hidden />{' '}
+                        <span className="pvl-action-label">Organize</span>
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant={expandedItemId === item.id ? 'secondary' : 'ghost'}
-                      className="px-2"
-                      aria-expanded={expandedItemId === item.id}
-                      onClick={() =>
-                        setExpandedItemId((current) =>
-                          current === item.id ? null : item.id,
-                        )
-                      }
-                    >
-                      <SlidersHorizontal aria-hidden /> Organize
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="px-2"
-                      onClick={() => setEditingItem(item)}
-                    >
-                      Edit
-                    </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="shrink-0 px-2"
+                        aria-label="Edit"
+                        onClick={() => setEditingItem(item)}
+                      >
+                        <Pencil aria-hidden /> <span className="pvl-action-label">Edit</span>
+                      </Button>
+                    </div>
                     <Button
                       size="icon"
                       variant="mutedDestructive"
-                      className="h-8 w-8 px-0"
+                      className="h-8 w-8 shrink-0 px-0"
                       title="Delete"
                       onClick={() => void handleDelete(item.id, item.title)}
                       aria-label={`Delete ${item.title}`}
