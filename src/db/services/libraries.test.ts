@@ -10,8 +10,11 @@ import {
   listLibraries,
   listLibrariesWithCounts,
   renameLibrary,
+  reorderLibraries,
   setLibraryVisible,
+  updateCustomLibrary,
 } from './libraries';
+import { createSavedView, getSavedView } from './savedViews';
 
 let testDb: PersonalLibraryDatabase;
 beforeEach(async () => {
@@ -94,6 +97,63 @@ describe('libraries', () => {
     await saveItem({ originalUrl: 'https://example.com/c2', title: 'C2', contentTypeHint: 'movie' }, testDb);
     const counts = await listLibrariesWithCounts(testDb);
     expect(counts.find((l) => l.id === 'library-movie')?.itemCount).toBe(2);
+  });
+
+  it('updates custom library details and blocks series-incompatible base changes', async () => {
+    const custom = await createCustomLibrary(
+      { name: 'Shows', builtinType: 'tv-series', description: 'Old desc' },
+      testDb,
+    );
+    const updated = await updateCustomLibrary(
+      custom.id,
+      { name: 'Drama Shows', description: 'Updated desc', builtinType: 'anime' },
+      testDb,
+    );
+    expect(updated.name).toBe('Drama Shows');
+    expect(updated.description).toBe('Updated desc');
+    expect(updated.builtinType).toBe('anime');
+
+    await expect(
+      updateCustomLibrary('library-video', { name: 'Nope' }, testDb),
+    ).rejects.toThrow(/Built-in libraries/);
+
+    await testDb.series.add({
+      id: 'series-guard-1',
+      title: 'My Series',
+      contentType: 'anime',
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const item = await saveItem({ originalUrl: 'https://example.com/sg-1', title: 'Ep 1' }, testDb);
+    await assignItemToLibrary(item.itemId, custom.id, false, testDb);
+    await testDb.items.update(item.itemId, {
+      seriesId: 'series-guard-1',
+      seasonNumber: 1,
+      episodeNumber: 1,
+    });
+
+    await expect(
+      updateCustomLibrary(custom.id, { builtinType: 'video' }, testDb),
+    ).rejects.toThrow(/series items/);
+  });
+
+  it('reorders libraries deterministically and strips stale saved-view libraryId on delete', async () => {
+    const custom = await createCustomLibrary({ name: 'Temp Lib', builtinType: 'video' }, testDb);
+    const view = await createSavedView(
+      { name: 'Temp View', filters: { libraryId: custom.id } },
+      testDb,
+    );
+    await reorderLibraries([custom.id, 'library-movie', 'library-video'], testDb);
+    const ordered = await listLibraries(testDb, true);
+    expect(ordered.slice(0, 3).map((l) => l.id)).toEqual([
+      custom.id,
+      'library-movie',
+      'library-video',
+    ]);
+
+    await deleteCustomLibrary(custom.id, UNCATEGORIZED_LIBRARY_ID, testDb);
+    const viewAfter = await getSavedView(view.id, testDb);
+    expect(viewAfter?.filters.libraryId).toBeUndefined();
   });
 });
 

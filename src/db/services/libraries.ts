@@ -123,6 +123,117 @@ export async function renameLibrary(
   return updated;
 }
 
+export async function updateCustomLibrary(
+  id: string,
+  patch: { name?: string; description?: string; builtinType?: string },
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<Library> {
+  let updated: Library | undefined;
+  await database.transaction(
+    'rw',
+    [database.libraries, database.items],
+    async () => {
+      const existing = await database.libraries.get(id);
+      if (!existing) throw new Error('Library not found.');
+      if (existing.kind === 'builtin') {
+        throw new Error('Built-in libraries can only be renamed or hidden.');
+      }
+
+      const nextName =
+        patch.name !== undefined ? cleanText(patch.name) : existing.name;
+      if (!nextName) throw new Error('Library name is required.');
+      const normalisedName = normaliseNameKey(nextName);
+      if (normalisedName !== existing.normalisedName) {
+        const clash = await database.libraries
+          .where('normalisedName')
+          .equals(normalisedName)
+          .first();
+        if (clash && clash.id !== id) {
+          throw new Error('A library with that name already exists.');
+        }
+      }
+
+      const nextBuiltinType =
+        patch.builtinType !== undefined
+          ? validateAssociatedType(patch.builtinType)
+          : existing.builtinType;
+      const nextDescription =
+        patch.description !== undefined
+          ? cleanText(patch.description)
+          : existing.description;
+
+      if (nextBuiltinType !== existing.builtinType) {
+        const seriesCompatible =
+          nextBuiltinType === 'tv-series' || nextBuiltinType === 'anime';
+        const assignedItems = await database.items
+          .where('libraryId')
+          .equals(id)
+          .toArray();
+        if (
+          !seriesCompatible &&
+          assignedItems.some((item) => Boolean(item.seriesId))
+        ) {
+          throw new Error(
+            'Move or detach series items before changing this library to a non-series classification.',
+          );
+        }
+        const now = Date.now();
+        for (const item of assignedItems) {
+          await database.items.update(item.id, {
+            contentType: nextBuiltinType,
+            updatedAt: now,
+          });
+        }
+      }
+
+      updated = {
+        ...existing,
+        name: nextName,
+        normalisedName,
+        builtinType: nextBuiltinType,
+        description: nextDescription,
+        updatedAt: Date.now(),
+      };
+      await database.libraries.put(updated);
+    },
+  );
+  if (!updated) throw new Error('Library not found.');
+  return updated;
+}
+
+export async function reorderLibraries(
+  orderedIds: string[],
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<void> {
+  await database.transaction('rw', database.libraries, async () => {
+    const all = await database.libraries.toArray();
+    const byId = new Map(all.map((library) => [library.id, library]));
+    const seen = new Set<string>();
+    const ordered: Library[] = [];
+    for (const id of orderedIds) {
+      const library = byId.get(id);
+      if (library && !seen.has(id)) {
+        seen.add(id);
+        ordered.push(library);
+      }
+    }
+    const remaining = all
+      .filter((library) => !seen.has(library.id))
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+    const finalOrder = [...ordered, ...remaining];
+    const now = Date.now();
+    for (let index = 0; index < finalOrder.length; index += 1) {
+      const library = finalOrder[index];
+      if (library.sortOrder !== index) {
+        await database.libraries.update(library.id, {
+          sortOrder: index,
+          updatedAt: now,
+        });
+      }
+    }
+  });
+}
+
 /**
  * Hide/restore a library in navigation. Built-ins are hidden (never
  * physically deleted) so their items/classifications stay intact;
@@ -164,7 +275,7 @@ export async function deleteCustomLibrary(
   let moved = 0;
   await database.transaction(
     'rw',
-    [database.libraries, database.items],
+    [database.libraries, database.items, database.savedViews],
     async () => {
       const library = await database.libraries.get(id);
       if (!library) throw new Error('Library not found.');
@@ -174,13 +285,27 @@ export async function deleteCustomLibrary(
       const destination = await database.libraries.get(destinationLibraryId);
       if (!destination) throw new Error('Destination library not found.');
       const items = await database.items.where('libraryId').equals(id).toArray();
+      const now = Date.now();
       for (const item of items) {
         await database.items.update(item.id, {
           libraryId: destination.id,
           contentType: destination.builtinType,
-          updatedAt: Date.now(),
+          updatedAt: now,
         });
         moved += 1;
+      }
+      // Strip stale libraryId filter references from saved views.
+      const views = await database.savedViews.toArray();
+      for (const view of views) {
+        if (view.filters.libraryId === id) {
+          const filters = { ...view.filters };
+          delete filters.libraryId;
+          await database.savedViews.put({
+            ...view,
+            filters,
+            updatedAt: now,
+          });
+        }
       }
       await database.libraries.delete(id);
     },

@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   AlertTriangle,
+  Bookmark,
   ExternalLink,
   Settings2,
   Folder,
@@ -34,11 +35,15 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLibrarySearch } from '../hooks/useLibrarySearch';
 import type { LibraryFilters, LibrarySort } from '../services/search/types';
 import EditSavedItemDialog from './EditSavedItemDialog';
+import ManageLibrariesDialog from './ManageLibrariesDialog';
+import ManageViewsDialog from './ManageViewsDialog';
 import SavedItemListView from './SavedItemListView';
 import type {
   CardSize,
   MaxColumns,
   SavedItem,
+  SavedView,
+  SavedViewFilterConfig,
   ThemePreference,
   WatchStatus,
 } from '../types/entities';
@@ -50,6 +55,7 @@ import {
   useCollectionsWithCounts,
   useLibraries,
   usePreferences,
+  useSavedViews,
   useSeriesEpisodes,
   useSeriesList,
   useTagAssignments,
@@ -115,6 +121,7 @@ export default function DashboardApp() {
   const collectionAssignments = useCollectionAssignments();
   const preferences = usePreferences();
   const libraries = useLibraries(true);
+  const savedViews = useSavedViews(true);
   const librariesById = useMemo(
     () => new Map((libraries ?? []).map((library) => [library.id, library])),
     [libraries],
@@ -219,6 +226,12 @@ export default function DashboardApp() {
   const [viewModeOverride, setViewModeOverride] = useState<'grid' | 'list' | null>(null);
   const viewMode = viewModeOverride ?? preferences?.viewMode ?? 'grid';
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
+  const [manageLibrariesOpen, setManageLibrariesOpen] = useState(false);
+  const [manageViewsState, setManageViewsState] = useState<{
+    open: boolean;
+    fromCurrent: boolean;
+  }>({ open: false, fromCurrent: false });
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
 
   const setDashboardViewMode = (next: 'grid' | 'list') => {
     setViewModeOverride(next);
@@ -271,6 +284,16 @@ export default function DashboardApp() {
     }
     return map;
   }, [tagAssignments]);
+
+  const availableTags = useMemo(
+    () =>
+      [
+        ...new Map(
+          (tagAssignments ?? []).map((assignment) => [assignment.tag.id, assignment.tag]),
+        ).values(),
+      ].sort((a, b) => a.name.localeCompare(b.name)),
+    [tagAssignments],
+  );
 
   const collectionsByItem = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -518,6 +541,46 @@ export default function DashboardApp() {
     setSelection(next);
     setDrawerOpen(false);
   };
+  const normaliseViewSort = (sortValue: SavedViewFilterConfig['sort']): LibrarySort => {
+    switch (sortValue) {
+      case 'oldest-added':
+      case 'created-asc':
+        return 'oldest-added';
+      case 'alphabetical':
+      case 'title-asc':
+        return 'alphabetical';
+      case 'recently-updated':
+      case 'updated-desc':
+        return 'recently-updated';
+      case 'recently-added':
+      case 'created-desc':
+      default:
+        return 'recently-added';
+    }
+  };
+  const applySavedView = (view: SavedView) => {
+    setFilters({
+      libraryId: view.filters.libraryId,
+      sourceKey: view.filters.sourceKey,
+      contentType: view.filters.contentType,
+      collectionId: view.filters.collectionId,
+      tagId: view.filters.tagId,
+      watchStatus: view.filters.watchStatus,
+      archived: view.filters.archived,
+      dateFrom: view.filters.dateFrom,
+      dateTo: view.filters.dateTo,
+    });
+    setSearchText(view.filters.query ?? '');
+    if (view.filters.sort) {
+      setSort(normaliseViewSort(view.filters.sort));
+    }
+    setActiveViewId(view.id);
+    handleNavigate({ kind: 'all' });
+  };
+  const resolvedActiveViewId =
+    activeViewId && savedViews?.some((view) => view.id === activeViewId && view.visible)
+      ? activeViewId
+      : null;
   const closeDrawerWithFocus = () => {
     setDrawerOpen(false);
     hamburgerRef.current?.focus();
@@ -621,9 +684,20 @@ export default function DashboardApp() {
 
           <div>
             {!collapsed && (
-              <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Library
-              </h2>
+              <div className="flex items-center justify-between px-3 pb-1">
+                <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Library
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Manage libraries"
+                  title="Manage libraries"
+                  onClick={() => setManageLibrariesOpen(true)}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Settings2 className="size-4" aria-hidden />
+                </button>
+              </div>
             )}
             {(libraries ?? [])
               .filter((library) => library.visible && library.id !== UNCATEGORIZED_LIBRARY_ID)
@@ -643,6 +717,7 @@ export default function DashboardApp() {
                     type="button"
                     aria-label={collapsed ? library.name : undefined}
                     onClick={() => {
+                      setActiveViewId(null);
                       setFilters((current) => ({
                         ...current,
                         libraryId: library.id,
@@ -650,7 +725,10 @@ export default function DashboardApp() {
                       }));
                       handleNavigate({ kind: 'all' });
                     }}
-                    className={navButtonClass(filters.libraryId === library.id, collapsed)}
+                    className={navButtonClass(
+                      !resolvedActiveViewId && filters.libraryId === library.id,
+                      collapsed,
+                    )}
                     {...railTooltipProps(collapsed, library.name)}
                   >
                     <Icon className="size-5 shrink-0" aria-hidden />
@@ -667,37 +745,48 @@ export default function DashboardApp() {
 
           <div>
             {!collapsed && (
-              <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Library views
-              </h2>
+              <div className="flex items-center justify-between px-3 pb-1">
+                <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Library views
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Manage views"
+                  title="Manage views"
+                  onClick={() => setManageViewsState({ open: true, fromCurrent: false })}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Settings2 className="size-4" aria-hidden />
+                </button>
+              </div>
             )}
-            {[
-              { key: 'recent', label: 'Recently Saved', Icon: LayoutGrid, status: undefined, archived: undefined },
-              { key: 'want', label: 'Want to Watch', Icon: SlidersHorizontal, status: 'want-to-watch', archived: false },
-              { key: 'watching', label: 'Watching', Icon: Tv, status: 'watching', archived: false },
-              { key: 'completed', label: 'Completed', Icon: LayoutGrid, status: 'completed', archived: false },
-              { key: 'archived', label: 'Archived', Icon: Folder, status: undefined, archived: true },
-            ].map(({ key, label, Icon, status, archived }) => (
-              <button
-                key={key}
-                type="button"
-                aria-label={collapsed ? label : undefined}
-                onClick={() => {
-                  setFilters((current) => ({
-                    ...current,
-                    watchStatus: status,
-                    archived,
-                  }));
-                  if (key === 'recent') setSort('recently-added');
-                  handleNavigate({ kind: 'all' });
-                }}
-                className={navButtonClass(false, collapsed)}
-                {...railTooltipProps(collapsed, label)}
-              >
-                <Icon className="size-5 shrink-0" aria-hidden />
-                {!collapsed && <span>{label}</span>}
-              </button>
-            ))}
+            {(savedViews ?? [])
+              .filter((view) => view.visible)
+              .map((view) => {
+                const Icon =
+                  view.builtinKey === 'want-to-watch'
+                    ? SlidersHorizontal
+                    : view.builtinKey === 'watching'
+                      ? Tv
+                      : view.builtinKey === 'archived'
+                        ? Folder
+                        : view.kind === 'custom'
+                          ? Bookmark
+                          : LayoutGrid;
+                return (
+                  <button
+                    key={view.id}
+                    type="button"
+                    aria-label={collapsed ? view.name : undefined}
+                    onClick={() => applySavedView(view)}
+                    className={navButtonClass(resolvedActiveViewId === view.id, collapsed)}
+                    {...railTooltipProps(collapsed, view.name)}
+                  >
+                    <Icon className="size-5 shrink-0" aria-hidden />
+                    {!collapsed && <span className="truncate">{view.name}</span>}
+                  </button>
+                );
+              })}
           </div>
 
           <div>
@@ -1250,6 +1339,15 @@ export default function DashboardApp() {
           <div className="flex items-center gap-1">
             <Button
               type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Save view"
+              onClick={() => setManageViewsState({ open: true, fromCurrent: true })}
+            >
+              Save view
+            </Button>
+            <Button
+              type="button"
               size="icon"
               variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
               aria-label="Grid view"
@@ -1560,6 +1658,28 @@ export default function DashboardApp() {
             libraries={libraries ?? []}
             open={Boolean(editingItem)}
             onClose={() => setEditingItem(null)}
+          />
+        )}
+        <ManageLibrariesDialog
+          open={manageLibrariesOpen}
+          onClose={() => setManageLibrariesOpen(false)}
+        />
+        {manageViewsState.open && (
+          <ManageViewsDialog
+            key={manageViewsState.fromCurrent ? 'from-current' : 'manage'}
+            open={manageViewsState.open}
+            onClose={() => setManageViewsState({ open: false, fromCurrent: false })}
+            libraries={libraries ?? []}
+            sources={sources}
+            collections={collections ?? []}
+            tags={availableTags}
+            currentFilters={filters}
+            currentQuery={searchText}
+            currentSort={sort}
+            initialFromCurrent={manageViewsState.fromCurrent}
+            onViewDeleted={(deletedId) => {
+              if (activeViewId === deletedId) setActiveViewId(null);
+            }}
           />
         )}
       </div>
