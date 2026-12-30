@@ -26,6 +26,7 @@ export default function SavedItemListView({
       {items.map((item) => (
         <li
           key={item.id}
+          data-item-id={item.id}
           className="flex items-center gap-3 rounded-lg border border-border bg-card p-2 text-card-foreground"
         >
           <button
@@ -72,6 +73,7 @@ export default function SavedItemListView({
             <Button
               size="icon"
               variant="mutedDestructive"
+              className="h-8 w-8 px-0"
               onClick={() => onDelete(item)}
               aria-label={`Delete ${item.title}`}
               title="Delete"

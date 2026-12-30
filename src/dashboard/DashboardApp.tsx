@@ -160,6 +160,9 @@ export default function DashboardApp() {
   const [taggingItemId, setTaggingItemId] = useState<string | null>(() =>
     initialParam('tagging') === '1' ? initialParam('itemId') : null,
   );
+  const [taggingDuplicate, setTaggingDuplicate] = useState(
+    () => initialParam('duplicate') === '1',
+  );
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [manualUrl, setManualUrl] = useState('');
   const [manualTitle, setManualTitle] = useState('');
@@ -215,11 +218,12 @@ export default function DashboardApp() {
 
   // Focus/error deep links are consumed once, then cleaned from the URL.
   useEffect(() => {
-    if (initialParam('itemId') || initialParam('saveError') || initialParam('tagging')) {
+    if (initialParam('itemId') || initialParam('saveError') || initialParam('tagging') || initialParam('duplicate')) {
       const cleaned = new URL(globalThis.location.href);
       cleaned.searchParams.delete('itemId');
       cleaned.searchParams.delete('saveError');
       cleaned.searchParams.delete('tagging');
+      cleaned.searchParams.delete('duplicate');
       globalThis.history.replaceState(null, '', cleaned.toString());
     }
   }, []);
@@ -370,13 +374,14 @@ export default function DashboardApp() {
       });
       setFormMessage({ kind: result.status, itemId: result.itemId });
       setFocusedItemId(result.itemId);
-      // Save-time tagging where practical: open the Organize panel so
-      // smart-tag suggestions are immediately accept/rejectable. The item
-      // is already persisted — closing/skipping changes nothing saved.
-      setExpandedItemId(result.itemId);
-      if (result.status === 'saved' || result.status === 'duplicate') {
+      // Save-time tagging only for genuinely new items. Duplicates keep the
+      // focused card + "Already in your library" message and never trigger
+      // the new-save tag-suggestion flow.
+      if (result.status === 'saved') {
+        setExpandedItemId(result.itemId);
         const saved = await getItem(result.itemId);
         if (saved?.classificationConfidence === 'low') {
+          setTaggingDuplicate(false);
           setTaggingItemId(result.itemId);
         }
       }
@@ -800,7 +805,7 @@ export default function DashboardApp() {
                     <button
                       type="button"
                       aria-label={`Delete collection ${collection.name}`}
-                      className="rounded px-1 text-destructive/80 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
+                      className="rounded px-1 text-destructive-muted-fg hover:bg-destructive-muted-bg hover:text-destructive-muted-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
                       onClick={() =>
                         void sidebarRun(async () => {
                           if (
@@ -886,7 +891,7 @@ export default function DashboardApp() {
                 <button
                   type="button"
                   aria-label={`Delete series ${series.title}`}
-                  className="rounded px-1 text-destructive/80 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
+                  className="rounded px-1 text-destructive-muted-fg hover:bg-destructive-muted-bg hover:text-destructive-muted-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
                   onClick={() =>
                     void sidebarRun(async () => {
                       if (
@@ -1000,13 +1005,17 @@ export default function DashboardApp() {
           <SaveTaggingBanner
             key={taggingItemId}
             itemId={taggingItemId}
-            onClose={() => setTaggingItemId(null)}
+            duplicate={taggingDuplicate}
+            onClose={() => {
+              setTaggingItemId(null);
+              setTaggingDuplicate(false);
+            }}
           />
         )}
         {saveError && (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+            className="mb-4 flex items-start gap-2 rounded-md bg-destructive-muted-bg p-3 text-sm text-destructive-muted-fg"
           >
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="flex-1">{saveError}</span>
@@ -1360,6 +1369,7 @@ export default function DashboardApp() {
               return (
                 <li
                   key={item.id}
+                  data-item-id={item.id}
                   className={cn(
                     'flex h-full flex-col rounded-lg border border-border bg-card text-card-foreground',
                     CARD_LAYOUT_CLASS[cardSize].padding,
@@ -1454,12 +1464,14 @@ export default function DashboardApp() {
                       Edit
                     </Button>
                     <Button
-                      size="sm"
+                      size="icon"
                       variant="mutedDestructive"
+                      className="h-8 w-8 px-0"
+                      title="Delete"
                       onClick={() => void handleDelete(item.id, item.title)}
                       aria-label={`Delete ${item.title}`}
                     >
-                      <Trash2 aria-hidden /> Delete
+                      <Trash2 aria-hidden />
                     </Button>
                   </div>
                 </li>

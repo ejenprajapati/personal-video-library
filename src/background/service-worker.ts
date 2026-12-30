@@ -54,10 +54,9 @@ chrome.commands.onCommand.addListener((command) => {
     if (result.status === 'error') {
       await openDashboardWithError(result.message);
     } else {
-      // Confirmed persistence (saved or duplicate): open the tagging
-      // interface for that item. The item stays saved even if opening
-      // the page fails (openTaggingPage swallows tab-creation errors).
-      await openTaggingPage(result.itemId);
+      // Confirmed persistence: new saves open tagging; duplicates open the
+      // already-saved page (no tag suggestions, no new-save banner).
+      await openTaggingPage(result.itemId, result.status === 'duplicate');
     }
   })();
 });
@@ -69,6 +68,8 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       const result = await saveActiveTab(tab.id, createId(), 'context-menu-page');
       if (result.status === 'error') {
         await openDashboardWithError(result.message);
+      } else if (result.status === 'duplicate') {
+        await openTaggingPage(result.itemId, true);
       } else {
         // Context-menu uncertain saves are still opened for a one-time
         // classification choice, while confident saves remain interaction-free.
@@ -85,6 +86,8 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       const result = await saveLinkUrl(info.linkUrl ?? '', createId(), tab?.id);
       if (result.status === 'error') {
         await openDashboardWithError(result.message);
+      } else if (result.status === 'duplicate') {
+        await openTaggingPage(result.itemId, true);
       } else {
         const { getItem } = await import('../db/services/items');
         const item = await getItem(result.itemId).catch(() => undefined);

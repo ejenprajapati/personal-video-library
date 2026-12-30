@@ -55,7 +55,8 @@ describe('Dashboard layout preferences', () => {
   it('uses muted destructive styling for the card delete action', async () => {
     render(<DashboardApp />);
     const button = await screen.findByRole('button', { name: 'Delete Layout Test Video' });
-    expect(button.className).toContain('bg-destructive/10');
-    expect(button.className).toContain('border-destructive/30');
+    expect(button.className).toContain('bg-destructive-muted-bg');
+    expect(button.className).toContain('border-destructive-muted-border');
+    expect(button.textContent?.trim()).toBe('');
   });
 });

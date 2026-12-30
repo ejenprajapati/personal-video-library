@@ -21,6 +21,10 @@
   --color-accent-foreground: #111827;
   --color-destructive: #dc2626;
   --color-destructive-foreground: #ffffff;
+  --color-destructive-muted-bg: color-mix(in srgb, var(--color-destructive) 10%, transparent);
+  --color-destructive-muted-fg: var(--color-destructive);
+  --color-destructive-muted-border: color-mix(in srgb, var(--color-destructive) 30%, transparent);
+  --color-destructive-muted-hover: color-mix(in srgb, var(--color-destructive) 20%, transparent);
   --color-success: #15803d;
   --color-warning: #92400e;
   --color-border: #e5e7eb;
@@ -54,6 +58,10 @@
   --color-muted-foreground: #9ea3ad;
   --color-accent: #2b2d34;
   --color-accent-foreground: #e8eaed;
+  --color-destructive-muted-bg: #3b2024;
+  --color-destructive-muted-fg: #f0a0a8;
+  --color-destructive-muted-border: #63343b;
+  --color-destructive-muted-hover: #51272d;
   --color-success: #4ade80;
   --color-warning: #f5c542;
   --color-border: #2e3038;
