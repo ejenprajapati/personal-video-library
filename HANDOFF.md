@@ -1,11 +1,25 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 3.4.1 confirmation fix)_
+_Last updated: 2026-12-29 (Phase 3.4.2 layout preferences)_
 
 ## Current development phase
 
-**Phase 3.4.1 — Content-Type Confirmation Fix: complete, pending review.**
-Subphase 3.4.2 (card layout preferences/delete styling) has **not** started.
+**Phase 3.4.2 — Card Layout Preferences + Muted Delete Styling: complete,
+pending review.** Subphase 3.4.3 (schema v3 libraries/views) has **not**
+started.
+
+### Subphase 3.4.2 layout
+
+- Optional preferences `cardSize` (`small|medium|large`, default medium)
+  and `maxColumns` (2–6, default 4) persist via the existing preferences
+  record; no migration.
+- Layout Settings popover sits beside grid/list controls.
+- Responsive literal grid class maps cap columns by viewport: 1 on small,
+  2 from tablet, 3 at lg, then up to the user maximum at xl/2xl. Card size
+  changes grid gap, card padding and title scale while thumbnails remain
+  fixed 16:9 and list mode is unaffected.
+- Added muted destructive button treatment for item/list/bulk/confirm and
+  sidebar delete actions; deletion logic/confirmations unchanged.
 The approved remaining sequence is 3.4.2 card preferences → 3.4.3 schema v3
 libraries/views services → 3.4.4 primary-library integration/UI →
 3.4.5 library/view sidebar UI → 3.4.6 save-workflow integration/final
@@ -76,7 +90,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **30 files, 146 tests passed** (Phase 3.4.1: untouched-confirm banner + popup, changed selection, detach-cancel preservation) |
+| `npm test` | ✅ **31 files, 149 tests passed** (Phase 3.4.2 layout defaults/persistence/remount/view-switch and muted delete styling) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -120,6 +134,6 @@ transaction — items are never deleted.
 ## Git
 
 - Branch: `feature/phase-3.4-library-customization` (from `d1ea6e0`)
-- Subphase 3.4.1 commit: `b3ee528` (confirmation fix + handoff this commit)
+- Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete).
 - Push status: pushed after this docs commit; remote tip verified in the
   phase report. Prior base branches remain available.
