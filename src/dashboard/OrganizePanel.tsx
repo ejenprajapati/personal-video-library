@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import TagEditor from '../components/TagEditor';
 import { Button } from '../components/ui/button';
@@ -6,10 +6,14 @@ import { Input } from '../components/ui/input';
 import {
   useCollectionIdsForItem,
   useCollectionsWithCounts,
+  useLibraries,
   usePreferences,
   useSeriesList,
   useTagsForItem,
 } from '../hooks/useItems';
+import { assignItemToLibrary } from '../db/services/items';
+import { builtinLibraryIdForType } from '../db/defaultLibraries';
+import { ensureDefaultLibrariesAndViews } from '../db/services/libraries';
 import { setItemCollection } from '../db/services/collections';
 import { attachItemToSeries, createSeries } from '../db/services/series';
 import { assignTagByName, removeTagFromItem } from '../db/services/tags';
@@ -34,6 +38,14 @@ export default function OrganizeDialog({ item, open, onClose }: OrganizeDialogPr
   const collections = useCollectionsWithCounts();
   const seriesList = useSeriesList();
   const preferences = usePreferences();
+  const libraries = useLibraries(true);
+  const [librarySelection, setLibrarySelection] = useState(
+    item.libraryId ?? builtinLibraryIdForType(item.contentType),
+  );
+
+  useEffect(() => {
+    void ensureDefaultLibrariesAndViews().catch(() => undefined);
+  }, []);
 
   const [seriesSelection, setSeriesSelection] = useState(item.seriesId ?? '');
   const [seasonInput, setSeasonInput] = useState(
@@ -173,6 +185,57 @@ export default function OrganizeDialog({ item, open, onClose }: OrganizeDialogPr
             }
           />
         )}
+      </section>
+
+      <section aria-label="Primary library">
+        <h4 className="font-medium">Library</h4>
+        <div className="mt-1 flex gap-2">
+          <select
+            aria-label="Primary library"
+            value={librarySelection}
+            onChange={(event) => setLibrarySelection(event.target.value)}
+            className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+          >
+            {(libraries ?? []).map((library) => (
+              <option key={library.id} value={library.id}>
+                {library.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!libraries || libraries.length === 0}
+            onClick={() =>
+              void run(async () => {
+                const target = (libraries ?? []).find(
+                  (library) => library.id === librarySelection,
+                );
+                const incompatible = Boolean(
+                  item.seriesId &&
+                    target &&
+                    target.builtinType !== 'tv-series' &&
+                    target.builtinType !== 'anime',
+                );
+                if (
+                  incompatible &&
+                  !window.confirm(
+                    'This item belongs to a series. Moving it to this library will detach it from the series. Continue?',
+                  )
+                ) {
+                  setPanelMessage(
+                    'Library change cancelled. The item and its series relationship were preserved.',
+                  );
+                  return;
+                }
+                await assignItemToLibrary(item.id, librarySelection, incompatible);
+              })
+            }
+          >
+            Apply library
+          </Button>
+        </div>
       </section>
 
       <section aria-label="Collections">

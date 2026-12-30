@@ -14,7 +14,8 @@ import {
 } from '../db/services/tags';
 import { listCollectionAssignments, type CollectionAssignment } from '../db/services/collections';
 import { listSeries, seriesEpisodes } from '../db/services/series';
-import type { SavedItem, Series, Tag, UserPreferences } from '../types/entities';
+import { listLibraries } from '../db/services/libraries';
+import type { Library, SavedItem, Series, Tag, UserPreferences } from '../types/entities';
 
 /** Reactive library reads over Dexie (ARCHITECTURE §7). Components consume
  * these hooks; they never query Dexie directly. */
@@ -62,6 +63,10 @@ export function useCollectionAssignments(): CollectionAssignment[] | undefined {
 
 export function useSeriesList(): Series[] | undefined {
   return useLiveQuery(() => listSeries(), []);
+}
+
+export function useLibraries(includeHidden = false): Library[] | undefined {
+  return useLiveQuery(() => listLibraries(undefined, includeHidden), [includeHidden]);
 }
 
 export function useSeriesEpisodes(seriesId: string | null): SavedItem[] | undefined {

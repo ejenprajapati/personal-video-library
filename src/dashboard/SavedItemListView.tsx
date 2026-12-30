@@ -9,6 +9,7 @@ export interface SavedItemListViewProps {
   tagNamesByItem: Map<string, string[]>;
   collectionNamesByItem: Map<string, string[]>;
   onOpen: (item: SavedItem) => void;
+  libraryNameByItem?: Map<string, string>;
   onEdit: (item: SavedItem) => void;
   onDelete: (item: SavedItem) => void;
 }
@@ -20,6 +21,7 @@ export default function SavedItemListView({
   onOpen,
   onEdit,
   onDelete,
+  libraryNameByItem,
 }: SavedItemListViewProps) {
   return (
     <ul className="mt-4 space-y-2">
@@ -44,7 +46,7 @@ export default function SavedItemListView({
           >
             <p className="line-clamp-1 text-sm font-medium">{item.title}</p>
             <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
-              {item.sourceName} · {(item.contentType === 'other' ? 'bookmark' : item.contentType)} · {item.watchStatus.replace('-', ' ')}
+              {item.sourceName} · {libraryNameByItem?.get(item.id) ?? (item.contentType === 'other' ? 'bookmark' : item.contentType)} · {item.watchStatus.replace('-', ' ')}
               {tagNamesByItem.get(item.id)?.length
                 ? ` · ${tagNamesByItem.get(item.id)!.slice(0, 3).join(', ')}`
                 : ''}

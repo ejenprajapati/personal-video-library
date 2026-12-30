@@ -1,23 +1,43 @@
 import { useState } from 'react';
-import type { ContentType, SavedItem, WatchStatus } from '../types/entities';
+import type { Library, SavedItem, WatchStatus } from '../types/entities';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { reclassifyItem, updateItem } from '../db/services/items';
+import { assignItemToLibrary, updateItem } from '../db/services/items';
+import { builtinLibraryIdForType } from '../db/defaultLibraries';
 
 interface EditSavedItemDialogProps {
   item: SavedItem;
+  libraries?: Library[];
   open: boolean;
   onClose: () => void;
 }
 
-const CONTENT_TYPES: ContentType[] = ['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'];
+type LibraryOption = Pick<Library, 'id' | 'name' | 'builtinType'>;
+
+const FALLBACK_LIBRARY_OPTIONS: LibraryOption[] = [
+  'video',
+  'movie',
+  'tv-series',
+  'anime',
+  'playlist',
+  'bookmark',
+].map((builtinType) => ({
+  id: builtinLibraryIdForType(builtinType),
+  name: builtinType,
+  builtinType: builtinType as LibraryOption['builtinType'],
+}));
 const WATCH_STATUSES: WatchStatus[] = ['want-to-watch', 'watching', 'completed', 'skipped'];
 
 export default function EditSavedItemDialog({
   item,
+  libraries = [],
   open,
   onClose,
 }: EditSavedItemDialogProps) {
+  const libraryOptions: LibraryOption[] =
+    libraries.length > 0 ? libraries : FALLBACK_LIBRARY_OPTIONS;
+  const currentLibraryId =
+    item.libraryId ?? builtinLibraryIdForType(item.contentType);
   const [title, setTitle] = useState(item.title);
   const [description, setDescription] = useState(item.description ?? '');
   const [thumbnailUrl, setThumbnailUrl] = useState(item.thumbnailUrl ?? '');
@@ -25,9 +45,7 @@ export default function EditSavedItemDialog({
   const [durationSeconds, setDurationSeconds] = useState(
     item.durationSeconds !== undefined ? String(item.durationSeconds) : '',
   );
-  const [contentType, setContentType] = useState<ContentType>(
-    item.contentType === 'other' ? 'bookmark' : item.contentType,
-  );
+  const [libraryId, setLibraryId] = useState(currentLibraryId);
   const [watchStatus, setWatchStatus] = useState<WatchStatus>(item.watchStatus);
   const [notes, setNotes] = useState(item.notes ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -48,13 +66,19 @@ export default function EditSavedItemDialog({
       return;
     }
     try {
-      if (contentType !== item.contentType) {
-        const incompatible = Boolean(item.seriesId && contentType !== 'tv-series' && contentType !== 'anime');
-        if (incompatible && !window.confirm('This item belongs to a series. Reclassifying it will detach it from the series. Continue?')) {
-          setError('Content type change cancelled. The item and its series relationship were preserved.');
+      if (libraryId !== currentLibraryId) {
+        const target = libraryOptions.find((option) => option.id === libraryId);
+        const incompatible = Boolean(
+          item.seriesId &&
+            target &&
+            target.builtinType !== 'tv-series' &&
+            target.builtinType !== 'anime',
+        );
+        if (incompatible && !window.confirm('This item belongs to a series. Moving it to this library will detach it from the series. Continue?')) {
+          setError('Library change cancelled. The item and its series relationship were preserved.');
           return;
         }
-        await reclassifyItem(item.id, contentType, incompatible);
+        await assignItemToLibrary(item.id, libraryId, incompatible);
       }
       await updateItem(item.id, {
         title,
@@ -117,13 +141,18 @@ export default function EditSavedItemDialog({
               />
             </label>
             <label className="block text-sm">
-              <span className="mb-1 block font-medium">Content type</span>
+              <span className="mb-1 block font-medium">Library</span>
               <select
-                value={contentType}
-                onChange={(event) => setContentType(event.target.value as ContentType)}
+                aria-label="Library"
+                value={libraryId}
+                onChange={(event) => setLibraryId(event.target.value)}
                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
               >
-                {CONTENT_TYPES.map((value) => <option key={value} value={value}>{value}</option>)}
+                {libraryOptions.map((library) => (
+                  <option key={library.id} value={library.id}>
+                    {library.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="block text-sm">

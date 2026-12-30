@@ -48,6 +48,7 @@ import {
   useAllItems,
   useCollectionAssignments,
   useCollectionsWithCounts,
+  useLibraries,
   usePreferences,
   useSeriesEpisodes,
   useSeriesList,
@@ -59,6 +60,11 @@ import {
   useMediaQuery,
 } from '../hooks/useMediaQuery';
 import { updatePreferences } from '../db/services/preferences';
+import { ensureDefaultLibrariesAndViews } from '../db/services/libraries';
+import {
+  builtinLibraryIdForType,
+  UNCATEGORIZED_LIBRARY_ID,
+} from '../db/defaultLibraries';
 import {
   createCollection,
   deleteCollection,
@@ -108,6 +114,22 @@ export default function DashboardApp() {
   const tagAssignments = useTagAssignments();
   const collectionAssignments = useCollectionAssignments();
   const preferences = usePreferences();
+  const libraries = useLibraries(true);
+  const librariesById = useMemo(
+    () => new Map((libraries ?? []).map((library) => [library.id, library])),
+    [libraries],
+  );
+  const effectiveLibraryId = (item: SavedItem) =>
+    item.libraryId ?? builtinLibraryIdForType(item.contentType);
+  const libraryNameFor = (item: SavedItem) =>
+    librariesById.get(effectiveLibraryId(item))?.name ??
+    (item.contentType === 'other' ? 'bookmark' : item.contentType);
+
+  // Seed built-in libraries/views once for fresh installs (worker also
+  // ensures onInstalled; idempotent and write-safe outside liveQuery).
+  useEffect(() => {
+    void ensureDefaultLibrariesAndViews().catch(() => undefined);
+  }, []);
   const { preference: themePreference } = useApplyTheme();
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const inCompactBand = useMediaQuery(COMPACT_BAND_MEDIA_QUERY);
@@ -298,10 +320,17 @@ export default function DashboardApp() {
     return base;
   }, [filters, selection]);
 
-  const searchRefreshKey = useMemo(
-    () => (items ?? []).reduce((key, item) => key + item.updatedAt + item.createdAt, 0),
-    [items],
-  );
+  const searchRefreshKey = useMemo(() => {
+    const itemKey = (items ?? []).reduce(
+      (key, item) => key + item.updatedAt + item.createdAt,
+      0,
+    );
+    const libraryKey = (libraries ?? []).reduce(
+      (key, library) => key + library.updatedAt + library.name.length,
+      0,
+    );
+    return itemKey + libraryKey;
+  }, [items, libraries]);
   const librarySearch = useLibrarySearch(debouncedSearch, sectionFilters, sort, searchRefreshKey);
   const visibleItems = useMemo(() => {
     const hasSearchOrFilter =
@@ -596,38 +625,44 @@ export default function DashboardApp() {
                 Library
               </h2>
             )}
-            {[
-              { value: 'video', label: 'Videos', Icon: LayoutGrid },
-              { value: 'movie', label: 'Movies', Icon: Folder },
-              { value: 'tv-series', label: 'TV Series', Icon: Tv },
-              { value: 'anime', label: 'Anime', Icon: Tv },
-              { value: 'playlist', label: 'Playlists', Icon: LayoutGrid },
-              { value: 'bookmark', label: 'Bookmarks', Icon: Folder },
-            ].map(({ value, label, Icon }) => (
-              <button
-                key={value}
-                type="button"
-                aria-label={collapsed ? label : undefined}
-                onClick={() => {
-                  setFilters((current) => ({ ...current, contentType: value }));
-                  handleNavigate({ kind: 'all' });
-                }}
-                className={navButtonClass(filters.contentType === value, collapsed)}
-                {...railTooltipProps(collapsed, label)}
-              >
-                <Icon className="size-5 shrink-0" aria-hidden />
-                {!collapsed && (
-                  <>
-                    <span>{label}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {(items ?? []).filter((item) =>
-                        (item.contentType === 'other' ? 'bookmark' : item.contentType) === value,
-                      ).length}
-                    </span>
-                  </>
-                )}
-              </button>
-            ))}
+            {(libraries ?? [])
+              .filter((library) => library.visible && library.id !== UNCATEGORIZED_LIBRARY_ID)
+              .map((library) => {
+                const Icon =
+                  library.builtinType === 'tv-series' || library.builtinType === 'anime'
+                    ? Tv
+                    : library.builtinType === 'movie' || library.builtinType === 'bookmark'
+                      ? Folder
+                      : LayoutGrid;
+                const count = (items ?? []).filter(
+                  (item) => effectiveLibraryId(item) === library.id,
+                ).length;
+                return (
+                  <button
+                    key={library.id}
+                    type="button"
+                    aria-label={collapsed ? library.name : undefined}
+                    onClick={() => {
+                      setFilters((current) => ({
+                        ...current,
+                        libraryId: library.id,
+                        contentType: undefined,
+                      }));
+                      handleNavigate({ kind: 'all' });
+                    }}
+                    className={navButtonClass(filters.libraryId === library.id, collapsed)}
+                    {...railTooltipProps(collapsed, library.name)}
+                  >
+                    <Icon className="size-5 shrink-0" aria-hidden />
+                    {!collapsed && (
+                      <>
+                        <span className="truncate">{library.name}</span>
+                        <span className="text-xs text-muted-foreground">{count}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
           </div>
 
           <div>
@@ -1074,20 +1109,29 @@ export default function DashboardApp() {
             />
           </label>
           <select
-            aria-label="Filter content type"
-            value={filters.contentType ?? ''}
+            aria-label="Filter library"
+            value={filters.libraryId ?? ''}
             onChange={(event) =>
               setFilters((current) => ({
                 ...current,
-                contentType: event.target.value || undefined,
+                libraryId: event.target.value || undefined,
+                contentType: undefined,
               }))
             }
             className="h-9 rounded-md border border-input bg-background px-2 text-sm"
           >
-            <option value="">All types</option>
-            {['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'].map((value) => (
-              <option key={value} value={value}>{value}</option>
-            ))}
+            <option value="">All libraries</option>
+            {(libraries ?? [])
+              .filter(
+                (library) =>
+                  library.id !== UNCATEGORIZED_LIBRARY_ID ||
+                  filters.libraryId === UNCATEGORIZED_LIBRARY_ID,
+              )
+              .map((library) => (
+                <option key={library.id} value={library.id}>
+                  {library.name}
+                </option>
+              ))}
           </select>
           <select
             aria-label="Filter source"
@@ -1350,6 +1394,9 @@ export default function DashboardApp() {
             items={visibleItems}
             tagNamesByItem={tagsByItem}
             collectionNamesByItem={collectionsByItem}
+            libraryNameByItem={new Map(
+              visibleItems.map((item) => [item.id, libraryNameFor(item)]),
+            )}
             onOpen={(item) => {
               if (parseHttpUrl(item.originalUrl)) {
                 window.open(item.originalUrl, '_blank', 'noopener,noreferrer');
@@ -1411,7 +1458,7 @@ export default function DashboardApp() {
                     </select>
                   </label>
                   <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
-                    {item.sourceName} · {(item.contentType === 'other' ? 'bookmark' : item.contentType)} ·{' '}
+                    {item.sourceName} · {libraryNameFor(item)} ·{' '}
                     {new Date(item.createdAt).toLocaleDateString()}
                     {itemSeries
                       ? ` · ${itemSeries.title}${
@@ -1510,6 +1557,7 @@ export default function DashboardApp() {
           <EditSavedItemDialog
             key={editingItem.id}
             item={editingItem}
+            libraries={libraries ?? []}
             open={Boolean(editingItem)}
             onClose={() => setEditingItem(null)}
           />
