@@ -1,11 +1,36 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-30 (Phase 4 backup, export, and restoration)_
+_Last updated: 2026-12-30 (Phase 5 testing, refinement, and production readiness)_
 
 ## Current development phase
 
-**Phase 4 — Backup, Export, and Restoration: complete, pending review.**
-Phase 5 (production readiness) has **not** started.
+**Phase 5 — Testing, Refinement, and Production Readiness: complete
+(committed locally, not pushed).** All Phases 1–5 are implemented.
+
+### Phase 5 audit, fixes, and final verification
+
+- **Security & permissions audit:**
+  - Verified minimal MV3 permissions (`activeTab`, `scripting`, `contextMenus`);
+    no `host_permissions`, no manifest `content_scripts`, no remote code.
+  - Confirmed zero `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`,
+    `eval`, `new Function`, `dangerouslySetInnerHTML`, `TODO`, `FIXME`, or
+    `console.log` in production source.
+  - Standardized `rel="noopener noreferrer"` on external links across
+    [SavedItemListView.tsx](src/dashboard/SavedItemListView.tsx),
+    [DashboardApp.tsx](src/dashboard/DashboardApp.tsx), and
+    [PopupApp.tsx](src/popup/PopupApp.tsx).
+- **Defects fixed:**
+  - Fixed list-view watch status formatting (`want to-watch` → `want to watch`
+    via `replaceAll('-', ' ')` in `SavedItemListView.tsx`).
+  - Added startup DB-open / downgrade (`VersionError`) handling using
+    [DatabaseErrorFallback.tsx](src/components/DatabaseErrorFallback.tsx) +
+    [dbError.ts](src/utils/dbError.ts) in both `src/dashboard/main.tsx` and
+    `src/popup/main.tsx` (`DATABASE_SCHEMA.md` §9).
+- **Testing & documentation:**
+  - Added end-to-end 15-step user journey + `VersionError` fallback test in
+    [src/services/journey.test.ts](src/services/journey.test.ts).
+  - Updated [README.md](README.md), [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md),
+    and [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) to match shipped reality.
 
 ### Phase 4 backup, export, and restoration
 
@@ -273,7 +298,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **39 files, 193 tests passed** (Phase 4: backup v2/v1 validation matrix, CSV RFC-4180 escaping + BOM/CRLF, full round-trip + `integrityCheck`, merge overlap/remap, replace rollback, 500-item large backup, `BackupDialog` UI) |
+| `npm test` | ✅ **40 files, 195 tests passed** (Phase 5: full 15-step end-to-end journey test + `VersionError` fallback check; ESLint 0 errors, 0 warnings) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -319,7 +344,7 @@ transaction — items are never deleted.
 
 ## Git
 
-- Branch: `feature/phase-4-backup` (branched from `main` at `3e0b1ca`,
-  after PR #7 merged Phase 3.4 including `4fb0a6f`)
-- Prior Phase 3.4 commits preserved in `main` history (`b3ee528` → `4fb0a6f`).
-- Push status: Phase 4 branch pushed; remote tip verified in the phase report.
+- Branch: `feature/phase-5-production` (branched from `feature/phase-4-backup`
+  at `4618b5f`, which branches from `main` at `3e0b1ca`).
+- Push status: **committed locally only — not pushed** (per Prompt 5 rule:
+  "Do not push to a remote repository unless explicitly instructed").
