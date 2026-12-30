@@ -57,7 +57,7 @@ import {
   deleteCollection,
   renameCollection,
 } from '../db/services/collections';
-import { deleteItem, deleteItems, saveManualUrl, setWatchStatus } from '../db/services/items';
+import { deleteItem, deleteItems, getItem, saveManualUrl, setWatchStatus } from '../db/services/items';
 import { createSeries, deleteSeries } from '../db/services/series';
 import { computeSeriesProgress } from '../services/series/progress';
 import { parseHttpUrl } from '../utils/url';
@@ -337,6 +337,12 @@ export default function DashboardApp() {
       // smart-tag suggestions are immediately accept/rejectable. The item
       // is already persisted — closing/skipping changes nothing saved.
       setExpandedItemId(result.itemId);
+      if (result.status === 'saved' || result.status === 'duplicate') {
+        const saved = await getItem(result.itemId);
+        if (saved?.classificationConfidence === 'low') {
+          setTaggingItemId(result.itemId);
+        }
+      }
       // From the mobile drawer, close it so the saved item is visible.
       setDrawerOpen(false);
       setManualUrl('');
@@ -540,6 +546,46 @@ export default function DashboardApp() {
                 </>
               )}
             </button>
+          </div>
+
+          <div>
+            {!collapsed && (
+              <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Library
+              </h2>
+            )}
+            {[
+              { value: 'video', label: 'Videos', Icon: LayoutGrid },
+              { value: 'movie', label: 'Movies', Icon: Folder },
+              { value: 'tv-series', label: 'TV Series', Icon: Tv },
+              { value: 'anime', label: 'Anime', Icon: Tv },
+              { value: 'playlist', label: 'Playlists', Icon: LayoutGrid },
+              { value: 'bookmark', label: 'Bookmarks', Icon: Folder },
+            ].map(({ value, label, Icon }) => (
+              <button
+                key={value}
+                type="button"
+                aria-label={collapsed ? label : undefined}
+                onClick={() => {
+                  setFilters((current) => ({ ...current, contentType: value }));
+                  handleNavigate({ kind: 'all' });
+                }}
+                className={navButtonClass(filters.contentType === value, collapsed)}
+                {...railTooltipProps(collapsed, label)}
+              >
+                <Icon className="size-5 shrink-0" aria-hidden />
+                {!collapsed && (
+                  <>
+                    <span>{label}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {(items ?? []).filter((item) =>
+                        (item.contentType === 'other' ? 'bookmark' : item.contentType) === value,
+                      ).length}
+                    </span>
+                  </>
+                )}
+              </button>
+            ))}
           </div>
 
           <div>
@@ -993,7 +1039,7 @@ export default function DashboardApp() {
             className="h-9 rounded-md border border-input bg-background px-2 text-sm"
           >
             <option value="">All types</option>
-            {['video', 'movie', 'tv-series', 'anime', 'playlist', 'other'].map((value) => (
+            {['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'].map((value) => (
               <option key={value} value={value}>{value}</option>
             ))}
           </select>
@@ -1244,7 +1290,7 @@ export default function DashboardApp() {
                     </select>
                   </label>
                   <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
-                    {item.sourceName} · {item.contentType} ·{' '}
+                    {item.sourceName} · {(item.contentType === 'other' ? 'bookmark' : item.contentType)} ·{' '}
                     {new Date(item.createdAt).toLocaleDateString()}
                     {itemSeries
                       ? ` · ${itemSeries.title}${
@@ -1268,9 +1314,7 @@ export default function DashboardApp() {
                         : ''}
                     </p>
                   )}
-                  {expandedItemId === item.id && (
-                    <OrganizePanel key={item.id} item={item} />
-                  )}
+
                   <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
                     {parseHttpUrl(item.originalUrl) && (
                       <Button asChild size="sm" variant="outline">
@@ -1313,6 +1357,19 @@ export default function DashboardApp() {
           </ul>
         )}
         </main>
+        {expandedItemId && (() => {
+          const organizeItem =
+            (items ?? []).find((item) => item.id === expandedItemId) ??
+            visibleItems.find((item) => item.id === expandedItemId);
+          return organizeItem ? (
+            <OrganizePanel
+              key={organizeItem.id}
+              item={organizeItem}
+              open={true}
+              onClose={() => setExpandedItemId(null)}
+            />
+          ) : null;
+        })()}
         {editingItem && (
           <EditSavedItemDialog
             key={editingItem.id}

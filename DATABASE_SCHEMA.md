@@ -43,7 +43,7 @@ There are no other tables in v1.
   from extraction or import):
 
 ```ts
-type ContentType  = 'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'other';
+type ContentType  = 'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | 'other';
 type WatchStatus  = 'want-to-watch' | 'watching' | 'completed' | 'skipped';
 type ViewMode     = 'grid' | 'list';
 type SortOrder    = 'created-desc' | 'created-asc' | 'title-asc' | 'updated-desc';

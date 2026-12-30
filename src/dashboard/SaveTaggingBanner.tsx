@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircle2, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import TagSuggestionPicker from '../components/TagSuggestionPicker';
+import TagEditor, { type PendingManualTag } from '../components/TagEditor';
 import { useItem, usePreferences } from '../hooks/useItems';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
+import { reclassifyItem } from '../db/services/items';
 import { suggestTags } from '../services/tags/suggestTags';
 import { normaliseNameKey } from '../utils/text';
 
@@ -27,6 +28,12 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
   const [appliedNames, setAppliedNames] = useState<string[] | null>(null);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [classificationChoice, setClassificationChoice] = useState<
+    'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
+  >(null);
+  const [classificationApplied, setClassificationApplied] = useState(false);
+  const [classificationError, setClassificationError] = useState<string | null>(null);
+  const [manualTags, setManualTags] = useState<PendingManualTag[]>([]);
 
   const suggestions = useMemo(() => {
     if (!item || !assignedTags || preferences?.smartTagsEnabled === false) return [];
@@ -44,6 +51,10 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
   const selectedKeys =
     selectedState ?? suggestions.map((tag) => normaliseNameKey(tag));
 
+  const lowConfidence = item?.classificationConfidence === 'low';
+  const suggestedType = item?.contentType === 'other' ? 'bookmark' : item?.contentType;
+  const classificationTypes = ['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'] as const;
+
   const handleToggle = (tag: string) => {
     const key = normaliseNameKey(tag);
     setSelectedState(
@@ -58,20 +69,47 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
     const selectedDisplays = suggestions.filter((tag) =>
       selectedKeys.includes(normaliseNameKey(tag)),
     );
-    if (selectedDisplays.length === 0) return;
+    if (selectedDisplays.length === 0 && manualTags.length === 0) return;
     setApplying(true);
     setApplyError(null);
     try {
-      await Promise.all(
-        selectedDisplays.map((tag) => assignTagByName(item.id, tag, 'suggested')),
-      );
-      setAppliedNames(selectedDisplays);
+      await Promise.all([
+        ...selectedDisplays.map((tag) => assignTagByName(item.id, tag, 'suggested')),
+        ...manualTags.map((tag) => assignTagByName(item.id, tag.name, 'manual')),
+      ]);
+      setAppliedNames([...selectedDisplays, ...manualTags.map((tag) => tag.name)]);
+      setManualTags([]);
     } catch {
       setApplyError(
         'Tags could not be added — the video is still saved. You can retry or use Organize below.',
       );
     } finally {
       setApplying(false);
+    }
+  };
+
+  const handleConfirmClassification = async () => {
+    if (!item) return;
+    // Untouched select means "accept the suggested type" — the effective
+    // choice must mirror the displayed select value, not the raw state.
+    const effectiveChoice = classificationChoice ?? suggestedType ?? 'bookmark';
+    const incompatible = Boolean(
+      item.seriesId && effectiveChoice !== 'tv-series' && effectiveChoice !== 'anime',
+    );
+    if (
+      incompatible &&
+      !window.confirm(
+        'This item belongs to a series. Changing its type will detach it from the series. Continue?',
+      )
+    ) {
+      setClassificationError('Type not changed. The item and its series relationship were preserved.');
+      return;
+    }
+    try {
+      await reclassifyItem(item.id, effectiveChoice, incompatible);
+      setClassificationApplied(true);
+    } catch {
+      setClassificationError('Type could not be changed. The saved item remains in your library.');
     }
   };
 
@@ -97,6 +135,41 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
         </button>
       </div>
 
+      {lowConfidence && !classificationApplied && (
+        <div className="mt-3 space-y-2 rounded-md border border-border p-3">
+          <p className="text-sm font-medium">What are you saving?</p>
+          {suggestedType && (
+            <p className="text-xs text-muted-foreground">Suggested: {suggestedType}</p>
+          )}
+          <label className="block text-sm">
+            <span className="sr-only">Content type</span>
+            <select
+              aria-label="Content type"
+              value={classificationChoice ?? suggestedType ?? 'bookmark'}
+              onChange={(event) => setClassificationChoice(event.target.value as typeof classificationTypes[number])}
+              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+            >
+              {classificationTypes.map((type) => (
+                <option key={type} value={type}>{type.replaceAll('-', ' ')}</option>
+              ))}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <Button type="button" size="sm" onClick={() => void handleConfirmClassification()}>
+              Confirm
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setClassificationApplied(true)}>
+              Skip
+            </Button>
+          </div>
+          {classificationError && (
+            <p className="text-sm text-destructive" role="alert">
+              {classificationError}
+            </p>
+          )}
+        </div>
+      )}
+
       {!item ? (
         <p className="mt-2 text-sm text-muted-foreground">
           Saved — loading tag suggestions…
@@ -117,16 +190,20 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
         </p>
       ) : (
         <div className="mt-3 space-y-3">
-          <TagSuggestionPicker
+          <TagEditor
+            assignedTags={assignedTags ?? []}
             suggestions={suggestions}
-            selectedKeys={selectedKeys}
-            onToggle={handleToggle}
+            suggestedKeys={selectedKeys}
+            onSuggestedToggle={handleToggle}
+            manualTags={manualTags}
+            onManualTagsChange={setManualTags}
+            compactSaveMode
           />
           <div className="flex gap-2">
             <Button
               type="button"
               size="sm"
-              disabled={applying || selectedKeys.length === 0}
+              disabled={applying || (selectedKeys.length === 0 && manualTags.length === 0)}
               onClick={() => void handleAddSelected()}
             >
               {applying ? 'Adding…' : 'Add selected tags'}

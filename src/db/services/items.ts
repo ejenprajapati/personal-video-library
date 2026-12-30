@@ -38,6 +38,13 @@ export interface SaveItemInput {
   /** True when saved from a loaded page (popup/shortcut/page menu);
    * false for manual pasted URLs and context-menu link targets. */
   fromPage?: boolean;
+  classificationConfidence?: 'high' | 'medium' | 'low';
+  classificationReasons?: string[];
+  classificationSource?: 'auto' | 'user';
+  seriesName?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  releaseYear?: number;
 }
 
 export type SaveItemResult =
@@ -77,7 +84,7 @@ function resolveContentType(
     input.contentType ??
     input.contentTypeHint ??
     youtubeContentTypeHint(url) ??
-    (input.fromPage ? 'video' : 'other')
+    'bookmark'
   );
 }
 
@@ -113,6 +120,14 @@ export async function saveItem(
     watchStatus: input.watchStatus ?? 'want-to-watch',
     isArchived: input.isArchived ?? false,
     notes: cleanText(input.notes),
+    seasonNumber: input.seasonNumber,
+    episodeNumber: input.episodeNumber,
+    releaseYear: input.releaseYear,
+    classificationConfidence: input.classificationConfidence,
+    classificationReasons: input.classificationReasons,
+    classificationSource: input.classificationSource ?? (
+      input.classificationConfidence ? 'auto' : undefined
+    ),
     createdAt: now,
     updatedAt: now,
   };
@@ -155,7 +170,15 @@ export async function saveManualUrl(
   database: PersonalLibraryDatabase = defaultDb,
 ): Promise<SaveItemResult> {
   return saveItem(
-    { originalUrl: input.url, title: input.title, fromPage: false },
+    {
+      originalUrl: input.url,
+      title: input.title,
+      fromPage: false,
+      contentTypeHint: 'bookmark',
+      classificationConfidence: 'low',
+      classificationReasons: ['No reliable page media signal; manual URL needs confirmation'],
+      classificationSource: 'auto',
+    },
     database,
   );
 }
@@ -239,6 +262,40 @@ export async function setWatchStatus(
   return updateItem(id, { watchStatus }, database);
 }
 
+export async function reclassifyItem(
+  id: string,
+  contentType: ContentType,
+  detachSeriesConfirmed = false,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem> {
+  const seriesCompatible = contentType === 'tv-series' || contentType === 'anime';
+  let result: SavedItem | undefined;
+  await database.transaction('rw', [database.items, database.series], async () => {
+    const item = await database.items.get(id);
+    if (!item) throw new Error('Saved item not found.');
+    if (item.seriesId && !seriesCompatible && !detachSeriesConfirmed) {
+      throw new Error('This item belongs to a series. Confirm series detachment before reclassifying it.');
+    }
+    const updated: SavedItem = {
+      ...item,
+      contentType,
+      classificationConfidence: 'high',
+      classificationReasons: ['User-confirmed content type'],
+      classificationSource: 'user',
+      seriesId: item.seriesId && seriesCompatible ? item.seriesId : undefined,
+      seasonNumber:
+        item.seriesId && seriesCompatible ? item.seasonNumber : undefined,
+      episodeNumber:
+        item.seriesId && seriesCompatible ? item.episodeNumber : undefined,
+      updatedAt: Date.now(),
+    };
+    await database.items.put(updated);
+    result = updated;
+  });
+  if (!result) throw new Error('Saved item not found.');
+  return result;
+}
+
 export interface RefreshMetadataInput {
   title?: string;
   description?: string;
@@ -270,7 +327,14 @@ export async function refreshItemMetadata(
       thumbnailUrl: sanitiseThumbnail(metadata.thumbnailUrl) ?? existing.thumbnailUrl,
       creator: cleanText(metadata.creator) ?? existing.creator,
       durationSeconds: sanitiseDuration(metadata.durationSeconds) ?? existing.durationSeconds,
-      contentType: metadata.contentTypeHint ?? existing.contentType,
+      // Automatic refresh never overwrites an explicit user choice.
+      contentType:
+        existing.classificationSource === 'user'
+          ? existing.contentType
+          : (metadata.contentTypeHint ?? existing.contentType),
+      classificationSource: existing.classificationSource ?? (
+        metadata.contentTypeHint ? 'auto' : undefined
+      ),
       updatedAt: Date.now(),
     };
     await database.items.put(updated);

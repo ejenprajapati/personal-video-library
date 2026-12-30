@@ -152,11 +152,14 @@ optionally one series. See `DATABASE_SCHEMA.md` §3 for the relationship rules.
 ### 6.7 Content types (Phase 2 classification; editable any time)
 
 - **FR-18** Every item has a content type: `video`, `movie`, `tv-series`,
-  `anime`, `playlist`, `other`; editable by the user. Auto-classification uses
-  structured signals first (JSON-LD `@type`, OG type, provider URL patterns)
-  and never domain alone. Default when nothing is known: `video` for video-like
-  pages, otherwise `other` — the exact default table is fixed in
-  `ARCHITECTURE.md` §6.2. (P2)
+  `anime`, `playlist`, `bookmark`; editable by the user. The existing
+  database value `other` remains backward-compatible and is exposed as
+  `bookmark` in UI/filter boundaries; no migration is required. (P2.3)
+  Auto-classification follows: strong provider/structured signals → JSON-LD
+  → Open Graph → URL patterns → conservative title/provider signals → low-
+  confidence bookmark fallback. It never defaults a domain or unknown page
+  to video. Low-confidence saves persist first, then offer a post-save
+  six-option type confirmation (Confirm/Skip). (P2.3)
 
 ### 6.8 Series and episodes (Phase 2)
 

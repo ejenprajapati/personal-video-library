@@ -17,7 +17,9 @@
 | 2.1 | UX Completion and Library Management | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1 on 2026-12-29 (enhancement phase; Phase 3 unchanged) |
 | 2.1.1 | Keyboard Shortcut Save-Time Tagging Fix | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.1.1 on 2026-12-29 (narrow fix; Phase 3 unchanged) |
 | 2.2 | Dark Mode and GitHub Project Documentation | ✅ Complete — see `HANDOFF.md` | User authorized Phase 2.2 on 2026-12-29 (based on integrated `main`) |
+| 3.1 | Intelligent Content Detection and Library Classification | ✅ Complete — see `HANDOFF.md` (branch renamed to `feature/phase-3.1-content-classification`) |
 | 3 | Library Dashboard, Search, and Filtering | ✅ Complete — see `HANDOFF.md` | Phase 2 accepted; Q2 (MiniSearch) approved |
+| 3.2 | Universal Thumbnail and Poster Extraction | ✅ Complete — see `HANDOFF.md` |
 | 4 | Backup, Export, and Restoration | ☐ Not started | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ☐ Not started | Phase 4 accepted; Q10 clarified |
 
@@ -362,6 +364,23 @@ Standard verification commands established in Phase 1 and used at every gate:
 - **Editing:** dialog for title/description/thumbnail/creator/duration/content type/watch status/notes; direct card watch-status selector.
 - **Views:** reusable equal-height grid cards (existing Phase 2.1 refinement) plus compact list view; chunking not added prematurely—5k snapshot/benchmark test documents reasonable behavior.
 - **Verification:** 112 tests, typecheck/lint/build green; search/filter/sort unit and 5k-seed snapshot coverage.
+
+## Phase 2.3 — Intelligent Content Detection and Library Classification ✅
+
+- Source and content type are independent; source remains hostname-derived.
+- Added deterministic classifier with high/medium/low confidence and
+  structured/provider/OG/URL/title precedence.
+- YouTube watch/shorts/live/video and playlist patterns are reliable.
+- Added conservative public-page GoPlay and KissKH adapters; no private APIs,
+  auth scraping, or protected content behavior.
+- Unknown and manual-URL pages fall back to `bookmark` (existing `other`
+  database value remains backward-compatible; no migration). Reclassification
+  is transactional and detaches a series only after explicit UI confirmation.
+- Low-confidence saves persist first and show a Confirm/Skip type chooser in
+  the existing post-save dashboard banner, alongside smart-tag suggestions.
+- Added content-type library counts/views for Videos, Movies, TV Series,
+  Anime, Playlists, and Bookmarks; cards/edit/filter/search show bookmark
+  rather than generic `other`.
 
 ## Phase 4 — Backup, Export, and Restoration
 

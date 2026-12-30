@@ -32,6 +32,7 @@ export function contentTypeFromStructuredType(
   if (type.includes('videoobject') || type.includes('episode')) return 'video';
   if (type.includes('playlist')) return 'playlist';
   if (type.includes('anime')) return 'anime';
+  if (type.includes('article') || type.includes('webpage') || type.includes('newsarticle')) return 'bookmark';
   return undefined;
 }
 
@@ -42,6 +43,7 @@ export function contentTypeFromOgType(
   const type = ogType.toLowerCase();
   if (type === 'video.movie') return 'movie';
   if (type === 'video.episode' || type === 'video.other') return 'video';
+  if (type.includes('article') || type === 'website') return 'bookmark';
   return undefined;
 }
 

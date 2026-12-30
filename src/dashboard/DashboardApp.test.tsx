@@ -25,7 +25,7 @@ describe('DashboardApp organization', () => {
     await waitFor(
       () => {
         expect(
-          screen.getByRole('button', { name: /accept suggestion python/i }),
+          screen.getAllByRole('button', { name: 'Python' })[0],
         ).toBeTruthy();
       },
       { timeout: 3000 },
@@ -47,7 +47,7 @@ describe('DashboardApp organization', () => {
     await waitFor(
       () => {
         expect(
-          screen.getByRole('button', { name: /accept suggestion python/i }),
+          screen.getAllByRole('button', { name: 'Python' })[0],
         ).toBeTruthy();
       },
       { timeout: 3000 },

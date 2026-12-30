@@ -7,6 +7,7 @@ export type ContentType =
   | 'tv-series'
   | 'anime'
   | 'playlist'
+  | 'bookmark'
   | 'other';
 
 export type WatchStatus =
@@ -47,6 +48,10 @@ export interface SavedItem {
   seriesId?: string;
   seasonNumber?: number;
   episodeNumber?: number;
+  releaseYear?: number;
+  classificationConfidence?: 'high' | 'medium' | 'low';
+  classificationReasons?: string[];
+  classificationSource?: 'auto' | 'user';
   createdAt: number;
   updatedAt: number;
 }
@@ -120,4 +125,12 @@ export interface ExtractedMetadata {
   structuredType?: string;
   /** Raw og:type value (classifier input). */
   ogType?: string;
+  /** Classification confidence (Phase 2.3). */
+  classificationConfidence?: 'high' | 'medium' | 'low';
+  classificationReasons?: string[];
+  classificationSource?: 'auto' | 'user';
+  seriesName?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  releaseYear?: number;
 }

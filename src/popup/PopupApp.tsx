@@ -12,11 +12,12 @@ import {
   Search,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import TagSuggestionPicker from '../components/TagSuggestionPicker';
+import TagEditor, { type PendingManualTag } from '../components/TagEditor';
 import { useItem, usePreferences, useRecentItems } from '../hooks/useItems';
 import { useApplyTheme } from '../hooks/useTheme';
 import { useSaveRequest } from '../hooks/useSaveRequest';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
+import { reclassifyItem } from '../db/services/items';
 import { findByUrl } from '../services/duplicates/find';
 import { suggestTags } from '../services/tags/suggestTags';
 import { youtubeThumbnailUrl } from '../services/metadata/providers/youtube';
@@ -59,6 +60,11 @@ export default function PopupApp() {
     names: string[];
   }>({ itemId: null, names: [] });
   const [applyingItemId, setApplyingItemId] = useState<string | null>(null);
+  const [manualTags, setManualTags] = useState<PendingManualTag[]>([]);
+  const [classificationChoice, setClassificationChoice] = useState<
+    'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
+  >(null);
+  const [classificationApplied, setClassificationApplied] = useState(false);
   const [applyErrorState, setApplyErrorState] = useState<{
     itemId: string | null;
     message: string;
@@ -132,6 +138,9 @@ export default function PopupApp() {
     (refresh = false) => {
       setFoundItemId(null);
       setCheckMessage(null);
+      setManualTags([]);
+      setClassificationChoice(null);
+      setClassificationApplied(false);
       void run((requestId) =>
         chrome.runtime.sendMessage({
           type: 'PVL_SAVE_ACTIVE_TAB',
@@ -157,16 +166,21 @@ export default function PopupApp() {
     const selectedDisplays = suggestions.filter((tag) =>
       selectedKeys.includes(normaliseNameKey(tag)),
     );
-    if (selectedDisplays.length === 0) return;
+    if (selectedDisplays.length === 0 && manualTags.length === 0) return;
     setApplyingItemId(savedItemId);
     setApplyErrorState({ itemId: savedItemId, message: '' });
     try {
       // The item is already persisted; a tagging failure here can never
       // lose the save — it only leaves tags unapplied (retryable).
-      await Promise.all(
-        selectedDisplays.map((tag) => assignTagByName(savedItem.id, tag, 'suggested')),
-      );
-      setAppliedState({ itemId: savedItemId, names: selectedDisplays });
+      await Promise.all([
+        ...selectedDisplays.map((tag) => assignTagByName(savedItem.id, tag, 'suggested')),
+        ...manualTags.map((tag) => assignTagByName(savedItem.id, tag.name, 'manual')),
+      ]);
+      setAppliedState({
+        itemId: savedItemId,
+        names: [...selectedDisplays, ...manualTags.map((tag) => tag.name)],
+      });
+      setManualTags([]);
     } catch {
       setApplyErrorState({
         itemId: savedItemId,
@@ -259,6 +273,61 @@ export default function PopupApp() {
             </button>
           </p>
         )}
+        {savedItemId && savedItem?.classificationConfidence === 'low' && !classificationApplied && (
+          <div className="space-y-2 rounded-md border border-border p-3">
+            <p className="text-sm font-medium">What type of content are you saving?</p>
+            {savedItem && (
+              <p className="text-xs text-muted-foreground">
+                {savedItem.title} · {savedItem.sourceName}
+              </p>
+            )}
+            <select
+              aria-label="Content type"
+              value={classificationChoice ?? (savedItem.contentType === 'other' ? 'bookmark' : savedItem.contentType)}
+              onChange={(event) => setClassificationChoice(event.target.value as typeof classificationChoice)}
+              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+            >
+              {['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'].map((type) => (
+                <option key={type} value={type}>{type.replaceAll('-', ' ')}</option>
+              ))}
+            </select>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  void reclassifyItem(
+                    savedItem.id,
+                    (classificationChoice ??
+                      (savedItem.contentType === 'other'
+                        ? 'bookmark'
+                        : savedItem.contentType)) as
+                      | 'video'
+                      | 'movie'
+                      | 'tv-series'
+                      | 'anime'
+                      | 'playlist'
+                      | 'bookmark',
+                    false,
+                  )
+                    .then(() => setClassificationApplied(true))
+                    .catch(() =>
+                      setApplyErrorState({
+                        itemId: savedItemId,
+                        message:
+                          'Type could not be changed. The saved item remains in your library.',
+                      }),
+                    );
+                }}
+              >
+                Confirm
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setClassificationApplied(true)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
         {savedItemId && appliedNames && (
           <p className="flex items-center gap-2 text-sm text-success" role="status">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
@@ -267,20 +336,21 @@ export default function PopupApp() {
         )}
         {savedItemId && !appliedNames && !isSkippedForItem && suggestions.length > 0 && (
           <div className="space-y-2" aria-label="Suggested tags">
-            <p className="text-xs font-medium text-muted-foreground">
-              Suggested tags
-            </p>
-            <TagSuggestionPicker
+            <TagEditor
+              assignedTags={assignedTags ?? []}
               suggestions={suggestions}
-              selectedKeys={selectedKeys}
-              onToggle={handleToggleSuggestion}
+              suggestedKeys={selectedKeys}
+              onSuggestedToggle={handleToggleSuggestion}
+              manualTags={manualTags}
+              onManualTagsChange={setManualTags}
+              compactSaveMode
             />
             <div className="flex gap-2">
               <Button
                 type="button"
                 size="sm"
                 disabled={
-                  selectedKeys.length === 0 || applyingItemId === savedItemId
+                  (selectedKeys.length === 0 && manualTags.length === 0) || applyingItemId === savedItemId
                 }
                 onClick={() => void handleAddSelectedTags()}
               >

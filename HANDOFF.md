@@ -1,36 +1,74 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 3 completion)_
+_Last updated: 2026-12-29 (Phase 3.4.1 confirmation fix)_
 
 ## Current development phase
 
-**Phase 3 — Library Dashboard, Search, and Filtering: complete, pending user
-review.** Phase 4 has **not** started and must not start without explicit
-authorization.
+**Phase 3.4.1 — Content-Type Confirmation Fix: complete, pending review.**
+Subphase 3.4.2 (card layout preferences/delete styling) has **not** started.
+The approved remaining sequence is 3.4.2 card preferences → 3.4.3 schema v3
+libraries/views services → 3.4.4 primary-library integration/UI →
+3.4.5 library/view sidebar UI → 3.4.6 save-workflow integration/final
+verification. Custom libraries will be genuine primary classifications
+with stable IDs (built-ins seeded; custom = UUID + associated builtin base
+type); items have one `libraryId`; collections remain separate m2m;
+built-ins are renameable/hideable (restorable), Uncategorized is a hidden
+stable system library that cannot be deleted, and custom-library deletion
+requires an explicit destination (Uncategorized or another library) in a
+transaction — items are never deleted.
 
-## Phase 3 implementation summary
+### Subphase 3.4.1 root cause and fix
 
-- **Global search:** MiniSearch 7.3 over a single denormalised snapshot
-  (title/source/description/creator/tags/collections/series/URL), debounced
-  input, partial/prefix/fuzzy matching, weighted ranking. Search IDs are
-  combined with the current section and filter constraints.
-- **Navigation views:** All Saved, Recently Saved, Want to Watch, Watching,
-  Completed, Archived; existing sources, collections, and series navigation
-  remain intact in the same responsive sidebar/drawer.
-- **Filtering:** source, content type, collection, tag, watch status,
-  archived flag, and date-saved ranges compose with AND semantics.
-- **Sorting:** recently added (default), oldest added, alphabetical,
-  recently updated.
-- **Grid/list views:** persisted `preferences.viewMode`; responsive equal-
-  height grid cards (existing Phase 2.1 refinement) and compact list rows.
-- **Editing:** edit dialog for title, description, thumbnail, creator,
-  duration, content type, watch status, and personal notes. Card-level
-  watch-status select updates the item and `updatedAt` immediately.
-- **Performance:** snapshot assembled in one read transaction; pure filter/
-  sort/ranking functions; no virtualisation dependency; focused 5,000-context
-  test exercises search + sorting behavior. UI rendering remains incremental
-  in the existing card/list code and should be benchmarked in Chrome before
-  adding virtualisation.
+- Root cause: `SaveTaggingBanner` displayed the suggested type via a
+  fallback (`classificationChoice ?? suggestedType`) but Confirm guarded on
+  the raw nullable state, so accepting the untouched suggestion was a no-op.
+  It also passed `Boolean(seriesId)` as detach confirmation, bypassing
+  series protection, and classification errors were written to tag-error
+  state that is not rendered in the no-suggestions branch.
+- Fix: Confirm now uses the effective displayed choice, asks for explicit
+  series-detach confirmation only when the target type is incompatible,
+  passes that explicit boolean to `reclassifyItem`, and renders a dedicated
+  classification error. Popup fallback now also normalises legacy `other`
+  to `bookmark` and surfaces reclassification failures instead of swallowing.
+- Regression tests: untouched Confirm applies suggested type as
+  `classificationSource:'user'` in banner and popup; changed selection wins;
+  cancelling series detachment preserves type + relationship.
+
+## Phase 3.3 implementation summary
+
+- Replaced inline card expansion with a reusable fixed, scrollable
+  `OrganizeDialog` / `OrganizePanel` receiving one selected item.
+- The dialog has item summary, tags, collections, series, season/episode
+  controls, close/Escape/outside-close behavior and full theme support.
+- Added reusable `TagEditor`: Enter/add, trim, remove pending chips,
+  case-insensitive pending duplicate detection, existing-tag reuse display,
+  suggested-tag toggle chips and manual-tag pending chips.
+- Popup and SaveTaggingBanner reuse `TagEditor`; confirmation applies selected
+  smart suggestions and pending manual tags together, with no unused tag
+  records on Skip and existing `assignTagByName/getOrCreateTag` semantics.
+
+## Implementation summary
+
+- A low-confidence classified item is saved first, then a compact
+  extension-owned confirmation is shown (popup inline or dashboard banner).
+- Options: Video, Movie, TV Series, Anime, Playlist, Bookmark/Other.
+- Popup shows title/source/type choice inline after persistence; Confirm
+  reclassifies, Cancel closes the confirmation without deleting the item.
+- Keyboard shortcuts open the existing dashboard tagging page; it now also
+  contains the low-confidence classification chooser alongside tags.
+- Context-menu page/link saves remain interaction-free for confident
+  classifications; low-confidence saves open the dashboard confirmation
+  page after persistence instead of silently bookmarking.
+- Manual URL saves use low-confidence bookmark hints until the dashboard
+  post-save confirmation is completed.
+- Every persisted item now records `classificationSource: 'auto' | 'user'`
+  (optional field; no migration). Reclassification sets `'user'`.
+- Duplicate metadata refresh preserves an existing explicit user type and
+  never auto-overwrites it. Automatic refresh may still update other
+  extracted fields/thumbnails.
+- Content confirmation and tag selection share the save-first pattern,
+  preserve metadata, and avoid duplicate records through the existing
+  normalised URL unique index.
 
 ## Verification
 
@@ -38,55 +76,50 @@ authorization.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **24 files, 112 tests passed** — search matching/ranking, filters, sorting, 5k snapshot, edit persistence, watch status, existing dashboard/theme/navigation/bulk/tag suites |
-| `npm run build` | ✅ CRXJS + content IIFE production build succeeded |
-| Manual Chrome | Not claimed: no GUI verification performed by this run |
+| `npm test` | ✅ **30 files, 146 tests passed** (Phase 3.4.1: untouched-confirm banner + popup, changed selection, detach-cancel preservation) |
+| `npm run build` | ✅ production build succeeded |
+| Manual Chrome | Not performed; manual steps below |
 
-## Files added / modified
+## Files changed
 
-- `package.json`, `package-lock.json` — MiniSearch dependency.
-- `src/services/search/{types,librarySearch,useLibrarySnapshot}.ts` (+ tests).
-- `src/hooks/useDebouncedValue.ts`, `src/hooks/useLibrarySearch.ts`.
-- `src/dashboard/EditSavedItemDialog.tsx` (+ test),
-  `SavedItemListView.tsx`, dashboard search/filter/sort/view controls,
-  watch-status card control.
-- `src/db/services/items.ts` — `setWatchStatus` + series fields in update
-  patch; existing test suite expanded for status persistence.
-- `DEVELOPMENT_PLAN.md` — Phase 3 status and implementation record.
-
-## Git
-
-- Branch: `feature/phase-3-dashboard`
-- Implementation commit: `0e13ac3` (search/filter/sorting/edit foundation)
-- Follow-up commit: `9b7ddb1` (watch status and 5k coverage)
-- Push status: pending after this docs commit.
-- Feature branch remains separate; `main` is not merged by this phase.
+- `src/types/entities.ts` — optional classification source + metadata fields.
+- `src/db/services/items.ts` — user-source reclassification, save defaults,
+  refresh preservation.
+- `src/popup/PopupApp.tsx` — inline low-confidence type confirmation.
+- `src/dashboard/SaveTaggingBanner.tsx` — combined tag/type confirmation.
+- `src/background/savePipeline.ts`, `service-worker.ts` — uncertain
+  context-menu/page/link confirmation after persistence.
+- Tests: service-worker context behavior, low-confidence save, explicit
+  user choice through refresh, series-detach confirmation.
 
 ## Known limitations
 
-- Search snapshot loads once and refreshes from the live item count/updatedAt
-  key; tags/collections/series mutations in a separate context will refresh
-  through the snapshot key if item data changes, and should be verified
-  in a Chrome live-session pass.
-- The 5k test establishes search behavior, not real Chrome paint/scroll
-  timings. Pagination/virtualisation is deferred until Phase 5 measurement.
-- No search-facet counts, saved-search persistence, or advanced date picker
-  presets were added; the Phase 3 requirement is covered by simple
-  source/type/collection/tag/status/archived/date predicates.
-- Manual Chrome verification was not performed.
+- Context-menu low-confidence confirmation opens a dashboard tab (the only
+  reliable MV3 approach); it does not open Chrome's action popup.
+- Popup cancellation closes the inline confirmation but leaves the already
+  saved item (consistent with save-first semantics). It does not delete or
+  silently change a successful save.
+- Real GoPlay/KissKH layout verification remains manual.
 
 ## Manual Chrome testing
 
-1. Run `npm run build`, load `dist/` unpacked.
-2. Save items/assign tags/collections/series.
-3. Test global search across title/tag/source/series/URL.
-4. Combine source/type/collection/tag/status/date filters and sorting.
-5. Switch grid/list, reload, verify view preference persists.
-6. Edit title/description/thumbnail/creator/duration/type/status/notes.
-7. Change watch status directly and from the edit dialog; verify series
-   episode navigation and Recently/Want/Watching/Completed/Archived views.
+1. Save a confident YouTube watch/playlist: no type dialog.
+2. Save an ordinary unknown article/Gmail URL: confirm the type-choice UI
+   appears after persistence; Confirm sets the type, Cancel closes without
+   deleting the saved item.
+3. Repeat from Alt+Shift+S, context menu and manual URL entry.
+4. Reclassify a saved item through Edit, refresh/close/reopen, verify the
+   explicit choice survives refresh.
+5. Repeat duplicate saves and verify no second item appears.
+6. On an uncertain save, click Confirm **without touching the dropdown**
+   (accepting the displayed suggestion) and verify the type is recorded
+   as an explicit user choice; then try changing the type first and
+   confirming again duplicates nothing. On a series episode, cancel the
+   detach prompt and verify type + series are unchanged.
 
-## Next phase
+## Git
 
-Phase 4 — Backup, Export, and Restoration — not started; waiting for explicit
-user authorization after review.
+- Branch: `feature/phase-3.4-library-customization` (from `d1ea6e0`)
+- Subphase 3.4.1 commit: `b3ee528` (confirmation fix + handoff this commit)
+- Push status: pushed after this docs commit; remote tip verified in the
+  phase report. Prior base branches remain available.
