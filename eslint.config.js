@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist', 'node_modules', 'video_library_agent_prompts', 'personal-video-library'],
+    ignores: ['dist', 'release', 'node_modules', 'video_library_agent_prompts', 'personal-video-library'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -23,6 +23,12 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+    },
+  },
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: globals.node,
     },
   },
   {

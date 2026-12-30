@@ -3,6 +3,7 @@ personal-video-library/
 *.zip
 node_modules/
 dist/
+release/
 coverage/
 .env
 .env.*
