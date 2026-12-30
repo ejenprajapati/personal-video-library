@@ -1,12 +1,40 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-30 (Phase 3.4.5 library and saved-view management UI)_
+_Last updated: 2026-12-30 (Phase 3.4.6 save-workflow integration — Phase 3.4 complete)_
 
 ## Current development phase
 
-**Phase 3.4.5 — Library and Saved-View Management Interface: complete,
-pending review.** Subphase 3.4.6 (save-workflow integration and final
-verification) has **not** started.
+**Phase 3.4 (Subphases 3.4.1–3.4.6): complete, pending user review / manual
+Chrome verification.** Phase 4 has **not** started.
+
+### Subphase 3.4.6 save-workflow integration and final verification
+
+- Upgraded [src/popup/PopupApp.tsx](src/popup/PopupApp.tsx) and
+  [src/dashboard/SaveTaggingBanner.tsx](src/dashboard/SaveTaggingBanner.tsx)
+  to assign primary **Library** records (built-in or custom) via
+  `assignItemToLibrary` instead of legacy `reclassifyItem`:
+  - Low-confidence new saves display a `Primary library` selector defaulted
+    to the classifier-mapped `item.libraryId` (with fallback options before
+    `useLibraries` resolves and idempotent seeding on confirm). Untouched
+    Confirm persists the displayed selection as `classificationSource: 'user'`.
+    Series-detach confirmation and dedicated error messaging are preserved.
+  - Confident new saves expose a compact inline `Primary library` selector
+    + `Move` / `Move to library` control so users can explicitly move a
+    freshly saved item into a custom library immediately.
+- Verified duplicate save handling across all four entry points (Popup,
+  Alt+Shift+S, context-menu page/link, dashboard manual save): each shows
+  `"Already in your library."`, offers opening the existing item, creates no
+  second record, renders no tag suggestions or library/classification prompts,
+  and does not overwrite existing metadata, tags, or watch status.
+- Verified `refreshItemMetadata` preserves explicit custom `libraryId`
+  assignments (`classificationSource: 'user'`) via a new test in
+  [src/db/services/items.classification.test.ts](src/db/services/items.classification.test.ts).
+- Updated [src/popup/PopupApp.test.tsx](src/popup/PopupApp.test.tsx) (7
+  tests, incl. custom library confirmation) and
+  [src/dashboard/SaveTaggingBanner.test.tsx](src/dashboard/SaveTaggingBanner.test.tsx)
+  (7 tests, incl. custom library confirmation and series-detach cancel).
+- Also landed toolbar date-row alignment fix (`d976278`) keeping `From` /
+  `To` labels inline with `h-9` date inputs and matching `Save view` height.
 
 ### Subphase 3.4.5 library and saved-view management UI
 
@@ -213,7 +241,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **35 files, 174 tests passed** (Phase 3.4.5: `updateCustomLibrary`, `reorderLibraries`, stale view `libraryId` cleanup, `ManageLibrariesDialog`, `ManageViewsDialog`) |
+| `npm test` | ✅ **35 files, 176 tests passed** (Phase 3.4.6: custom-library confirmation in `PopupApp` & `SaveTaggingBanner`, custom-library preservation through `refreshItemMetadata`, duplicate guard verification) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -266,7 +294,8 @@ transaction — items are never deleted.
   correction `58c1cc1` (space-between anchored Delete), 3.4.3 schema commit
   `c7c0923` (v3 libraries/views + primary libraryId migration), 3.4.4 base
   commit `f18e3db` (primary-library dashboard/search integration), 3.4.4
-  completion `b6dafd6` / docs `3394c79`, plus Subphase 3.4.5 management UI
-  commit and docs commit below.
-- Push status: pushed with Subphase 3.4.5 commit and docs update; remote
+  completion `b6dafd6` / docs `3394c79`, 3.4.5 management UI `52bf12c` /
+  docs `d863b34`, toolbar alignment fix `d976278`, plus Subphase 3.4.6
+  save-workflow commit and docs commit below.
+- Push status: pushed with Subphase 3.4.6 commit and docs update; remote
   tip verified in the phase report. Prior base branches remain available.
