@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PopupApp from './PopupApp';
 import { db } from '../db/database';
 import { getItem, listAllItems, saveItem } from '../db/services/items';
+import { createCustomLibrary, ensureDefaultLibrariesAndViews } from '../db/services/libraries';
 import { tagsForItem } from '../db/services/tags';
 import { updatePreferences } from '../db/services/preferences';
 
@@ -55,6 +56,7 @@ async function saveFromPopup() {
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
+  await ensureDefaultLibrariesAndViews();
 });
 
 afterEach(() => {
@@ -118,23 +120,47 @@ describe('PopupApp save-time tag selection', () => {
     });
   });
 
-  it('untouched Confirm in the low-confidence chooser records an explicit user choice', async () => {
+  it('untouched Confirm in the low-confidence chooser records an explicit user library choice', async () => {
     installChromeMock('Complete Python Django REST API Tutorial', {
       classificationConfidence: 'low',
     });
     render(<PopupApp />);
     await saveFromPopup();
     expect(
-      await screen.findByText('What type of content are you saving?'),
+      await screen.findByText('Choose a library for this item'),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(async () => {
       const [item] = await listAllItems();
-      expect((await getItem(item!.id))?.classificationSource).toBe('user');
+      const updated = await getItem(item!.id);
+      expect(updated?.classificationSource).toBe('user');
+      expect(updated?.libraryId).toBe('library-bookmark');
     });
   });
 
-  it('duplicate save shows already-saved state without suggestions or classification prompts', async () => {
+  it('allows selecting a custom library during popup confirmation', async () => {
+    const custom = await createCustomLibrary({ name: 'Programming Tutorials', builtinType: 'video' });
+    installChromeMock('Complete Python Django REST API Tutorial', {
+      classificationConfidence: 'low',
+    });
+    render(<PopupApp />);
+    await saveFromPopup();
+    const select = await screen.findByRole('combobox', { name: 'Primary library' });
+    await waitFor(() => {
+      expect(select.querySelector(`option[value="${custom.id}"]`)).toBeTruthy();
+    });
+    fireEvent.change(select, { target: { value: custom.id } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(async () => {
+      const [item] = await listAllItems();
+      const updated = await getItem(item!.id);
+      expect(updated?.libraryId).toBe(custom.id);
+      expect(updated?.contentType).toBe('video');
+      expect(updated?.classificationSource).toBe('user');
+    });
+  });
+
+  it('duplicate save shows already-saved state without suggestions or library prompts', async () => {
     installChromeMock('Complete Python Django REST API Tutorial', {
       classificationConfidence: 'low',
       forceDuplicate: true,
@@ -144,7 +170,8 @@ describe('PopupApp save-time tag selection', () => {
     expect(await screen.findByText('Already in your library.')).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(screen.queryByText('Suggested tags')).toBeNull();
-    expect(screen.queryByText('What type of content are you saving?')).toBeNull();
+    expect(screen.queryByText('Choose a library for this item')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Primary library' })).toBeNull();
     expect(await listAllItems()).toHaveLength(1);
   });
 

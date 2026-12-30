@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase, type PersonalLibraryDatabase } from '../database';
-import { refreshItemMetadata, reclassifyItem, saveItem } from './items';
+import { assignItemToLibrary, refreshItemMetadata, reclassifyItem, saveItem } from './items';
+import { createCustomLibrary, ensureDefaultLibrariesAndViews } from './libraries';
 
 let testDb: PersonalLibraryDatabase;
 beforeEach(() => {
@@ -72,5 +73,34 @@ describe('Phase 2.3 content reclassification', () => {
     expect(detached.seriesId).toBeUndefined();
     expect(detached.seasonNumber).toBeUndefined();
     expect(detached.episodeNumber).toBeUndefined();
+  });
+
+  it('preserves an explicit custom library assignment through metadata refresh', async () => {
+    await ensureDefaultLibrariesAndViews(testDb);
+    const custom = await createCustomLibrary(
+      { name: 'Programming Tutorials', builtinType: 'video' },
+      testDb,
+    );
+    const saved = await saveItem(
+      {
+        originalUrl: 'https://www.youtube.com/watch?v=customlib1',
+        title: 'Before',
+        contentTypeHint: 'video',
+      },
+      testDb,
+    );
+    const moved = await assignItemToLibrary(saved.itemId, custom.id, false, testDb);
+    expect(moved.libraryId).toBe(custom.id);
+    expect(moved.classificationSource).toBe('user');
+
+    const refreshed = await refreshItemMetadata(
+      saved.itemId,
+      { title: 'After', contentTypeHint: 'playlist' },
+      testDb,
+    );
+    expect(refreshed.title).toBe('After');
+    expect(refreshed.libraryId).toBe(custom.id);
+    expect(refreshed.contentType).toBe('video');
+    expect(refreshed.classificationSource).toBe('user');
   });
 });

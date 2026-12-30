@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SaveTaggingBanner from './SaveTaggingBanner';
 import { db } from '../db/database';
 import { getItem, saveItem } from '../db/services/items';
+import { createCustomLibrary, ensureDefaultLibrariesAndViews } from '../db/services/libraries';
 import { tagsForItem } from '../db/services/tags';
 
 async function seedItem() {
@@ -15,6 +16,7 @@ async function seedItem() {
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
+  await ensureDefaultLibrariesAndViews();
 });
 
 describe('SaveTaggingBanner (keyboard-shortcut tagging page)', () => {
@@ -64,7 +66,8 @@ describe('SaveTaggingBanner (keyboard-shortcut tagging page)', () => {
     render(<SaveTaggingBanner itemId={saved.itemId} duplicate onClose={onClose} />);
     expect(await screen.findByText('Already in your library.')).toBeTruthy();
     expect(screen.queryByText('Suggested tags')).toBeNull();
-    expect(screen.queryByText('What are you saving?')).toBeNull();
+    expect(screen.queryByText('Choose a library for this item')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Primary library' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add selected tags' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Open existing item' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close tagging' }));
@@ -72,7 +75,7 @@ describe('SaveTaggingBanner (keyboard-shortcut tagging page)', () => {
     expect(await getItem(saved.itemId)).toBeDefined();
   });
 
-  it('untouched Confirm applies the displayed suggested type as an explicit user choice', async () => {
+  it('untouched Confirm applies the displayed suggested library as an explicit user choice', async () => {
     const saved = await saveItem({
       originalUrl: 'https://example.com/low-movie',
       title: 'Low Confidence Movie',
@@ -81,18 +84,22 @@ describe('SaveTaggingBanner (keyboard-shortcut tagging page)', () => {
       classificationSource: 'auto',
     });
     render(<SaveTaggingBanner itemId={saved.itemId} onClose={() => undefined} />);
-    const select = await screen.findByRole('combobox', { name: 'Content type' });
-    expect(select).toHaveValue('movie');
+    const select = await screen.findByRole('combobox', { name: 'Primary library' });
+    await waitFor(() => {
+      expect(select).toHaveValue('library-movie');
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(async () => {
       const item = await getItem(saved.itemId);
+      expect(item?.libraryId).toBe('library-movie');
       expect(item?.contentType).toBe('movie');
       expect(item?.classificationSource).toBe('user');
       expect(item?.classificationConfidence).toBe('high');
     });
   });
 
-  it('changed selection wins over the suggestion', async () => {
+  it('changed selection wins over the suggestion including custom libraries', async () => {
+    const custom = await createCustomLibrary({ name: 'Anime Vault', builtinType: 'anime' });
     const saved = await saveItem({
       originalUrl: 'https://example.com/low-anime',
       title: 'Low Confidence Anime',
@@ -101,16 +108,21 @@ describe('SaveTaggingBanner (keyboard-shortcut tagging page)', () => {
       classificationSource: 'auto',
     });
     render(<SaveTaggingBanner itemId={saved.itemId} onClose={() => undefined} />);
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Content type' }), {
-      target: { value: 'anime' },
+    const select = await screen.findByRole('combobox', { name: 'Primary library' });
+    await waitFor(() => {
+      expect(select.querySelector(`option[value="${custom.id}"]`)).toBeTruthy();
     });
+    fireEvent.change(select, { target: { value: custom.id } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(async () => {
-      expect((await getItem(saved.itemId))?.contentType).toBe('anime');
+      const item = await getItem(saved.itemId);
+      expect(item?.libraryId).toBe(custom.id);
+      expect(item?.contentType).toBe('anime');
+      expect(item?.classificationSource).toBe('user');
     });
   });
 
-  it('cancelling series detachment preserves type and relationship', async () => {
+  it('cancelling series detachment preserves library, type, and relationship', async () => {
     const saved = await saveItem({
       originalUrl: 'https://example.com/low-series',
       title: 'Series Episode',
@@ -133,7 +145,7 @@ describe('SaveTaggingBanner (keyboard-shortcut tagging page)', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<SaveTaggingBanner itemId={saved.itemId} onClose={() => undefined} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
-    expect(await screen.findByText(/Type not changed/)).toBeTruthy();
+    expect(await screen.findByText(/Library not changed/)).toBeTruthy();
     const item = await getItem(saved.itemId);
     expect(item?.seriesId).toBe('series-banner-1');
     expect(item?.classificationSource).toBe('auto');
