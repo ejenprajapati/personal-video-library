@@ -9,6 +9,7 @@ import {
 import {
   AlertTriangle,
   Bookmark,
+  Download,
   ExternalLink,
   Settings2,
   Folder,
@@ -35,6 +36,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLibrarySearch } from '../hooks/useLibrarySearch';
 import type { LibraryFilters, LibrarySort } from '../services/search/types';
 import EditSavedItemDialog from './EditSavedItemDialog';
+import BackupDialog from './BackupDialog';
 import ManageLibrariesDialog from './ManageLibrariesDialog';
 import ManageViewsDialog from './ManageViewsDialog';
 import SavedItemListView from './SavedItemListView';
@@ -227,6 +229,7 @@ export default function DashboardApp() {
   const viewMode = viewModeOverride ?? preferences?.viewMode ?? 'grid';
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
   const [manageLibrariesOpen, setManageLibrariesOpen] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
   const [manageViewsState, setManageViewsState] = useState<{
     open: boolean;
     fromCurrent: boolean;
@@ -1083,17 +1086,29 @@ export default function DashboardApp() {
         )}
 
         {collapsed ? (
-          <button
-            type="button"
-            onClick={() => setSidebarPreference(false)}
-            aria-label="Add by URL"
-            className="group relative flex w-full items-center justify-center rounded-md px-2 py-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            {...railTooltipProps(true, 'Add by URL')}
-          >
-            <Link2 className="size-5" aria-hidden />
-          </button>
+          <div className="mt-2 space-y-1">
+            <button
+              type="button"
+              onClick={() => setSidebarPreference(false)}
+              aria-label="Add by URL"
+              className="group relative flex w-full items-center justify-center rounded-md px-2 py-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              {...railTooltipProps(true, 'Add by URL')}
+            >
+              <Link2 className="size-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => setBackupOpen(true)}
+              aria-label="Backup & Restore"
+              className="group relative flex w-full items-center justify-center rounded-md px-2 py-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              {...railTooltipProps(true, 'Backup & Restore')}
+            >
+              <Download className="size-5" aria-hidden />
+            </button>
+          </div>
         ) : (
-          <form onSubmit={handleManualSave} className="mt-6 space-y-2">
+          <div className="mt-6 space-y-4">
+          <form onSubmit={handleManualSave} className="space-y-2">
           <h2 className="text-sm font-medium">Add by URL</h2>
           <Input
             value={manualUrl}
@@ -1127,6 +1142,22 @@ export default function DashboardApp() {
             </p>
           )}
         </form>
+        <div className="border-t border-border pt-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full justify-start gap-2"
+            onClick={() => {
+              setBackupOpen(true);
+              setDrawerOpen(false);
+            }}
+          >
+            <Download className="size-4" aria-hidden />
+            Backup &amp; Restore
+          </Button>
+        </div>
+        </div>
         )}
     </>
   );
@@ -1701,6 +1732,7 @@ export default function DashboardApp() {
           open={manageLibrariesOpen}
           onClose={() => setManageLibrariesOpen(false)}
         />
+        <BackupDialog open={backupOpen} onClose={() => setBackupOpen(false)} />
         {manageViewsState.open && (
           <ManageViewsDialog
             key={manageViewsState.fromCurrent ? 'from-current' : 'manage'}

@@ -168,6 +168,8 @@ export interface UserPreferences {
   cardSize?: CardSize;
   /** Maximum grid columns on wide screens (Phase 3.4.2). Absent means 4. */
   maxColumns?: MaxColumns;
+  /** Timestamp of the most recent JSON backup export (Phase 4). */
+  lastExportedAt?: number;
   createdAt: number;
   updatedAt: number;
 }
