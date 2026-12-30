@@ -31,6 +31,23 @@ stable system library that cannot be deleted, and custom-library deletion
 requires an explicit destination (Uncategorized or another library) in a
 transaction — items are never deleted.
 
+### Subphase 3.4.2 corrections (card actions + duplicate handling)
+
+- Card/list Delete is now icon-only (trash), muted-red token styling in
+  both themes (dark: `#3B2024` bg / `#F0A0A8` fg / `#63343B` border /
+  `#51272D` hover via `destructive-muted-*` tokens; light values derive
+  from the existing destructive color), with `title="Delete"` tooltip and
+  accessible label. Confirmation behaviour unchanged.
+- Root cause of inconsistent duplicates: the keyboard handler opened the
+  tagging page for **both** `saved` and `duplicate` results and the banner
+  always rendered the new-save suggestion UI; popup also rendered
+  suggestions/classification for duplicates. All entry points now share
+  the same service result: duplicates show “Already in your library.” with
+  an Open-existing action and **no** tag suggestions, classification
+  prompt, metadata overwrite, or second record. Context-menu uncertain
+  *new* saves still open confirmation; duplicates open the already-saved
+  dashboard page. Manual duplicates no longer auto-open Organize.
+
 ### Subphase 3.4.1 root cause and fix
 
 - Root cause: `SaveTaggingBanner` displayed the suggested type via a
@@ -90,7 +107,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **31 files, 149 tests passed** (Phase 3.4.2 layout defaults/persistence/remount/view-switch and muted delete styling) |
+| `npm test` | ✅ **31 files, 151 tests passed** (Phase 3.4.2 layout + corrections: icon-only muted delete, duplicate keyboard/context/popup/banner handling with no suggestions or second record) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -125,6 +142,9 @@ transaction — items are never deleted.
 4. Reclassify a saved item through Edit, refresh/close/reopen, verify the
    explicit choice survives refresh.
 5. Repeat duplicate saves and verify no second item appears.
+   Every entry point (popup, Alt+Shift+S, context menu, manual) must say
+   “Already in your library.” with no tag suggestions and no second record;
+   card/list Delete is a trash-icon-only muted-red button (tooltip “Delete”).
 6. On an uncertain save, click Confirm **without touching the dropdown**
    (accepting the displayed suggestion) and verify the type is recorded
    as an explicit user choice; then try changing the type first and
@@ -134,6 +154,7 @@ transaction — items are never deleted.
 ## Git
 
 - Branch: `feature/phase-3.4-library-customization` (from `d1ea6e0`)
-- Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete).
+- Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete),
+  corrections commit `1a14e74` (icon-only delete + duplicate consistency).
 - Push status: pushed after this docs commit; remote tip verified in the
   phase report. Prior base branches remain available.
