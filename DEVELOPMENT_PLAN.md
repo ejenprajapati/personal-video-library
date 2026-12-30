@@ -22,6 +22,7 @@
 | 3.2 | Universal Thumbnail and Poster Extraction | ✅ Complete — see `HANDOFF.md` |
 | 4 | Backup, Export, and Restoration | ✅ Complete — see `HANDOFF.md` | Phase 3 accepted |
 | 5 | Testing, Refinement, and Production Readiness | ✅ Complete — see `HANDOFF.md` | Phase 4 accepted; Q10 clarified |
+| 6 | GitHub Release v1.0.0 Packaging | ✅ Package prepared locally (not published) — see `HANDOFF.md` | Phase 5 pushed; awaiting release approval |
 
 ```mermaid
 flowchart LR
