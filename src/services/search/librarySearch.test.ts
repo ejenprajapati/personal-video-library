@@ -119,4 +119,42 @@ describe('library search', () => {
     );
     expect(results.map((item) => item.id)).toEqual(['a']);
   });
+
+  it('filters strictly by primary libraryId and matches custom library names', () => {
+    const customLibrary = {
+      id: 'custom-tutorials',
+      name: 'Programming Tutorials',
+      normalisedName: 'programming tutorials',
+      kind: 'custom' as const,
+      builtinType: 'video' as const,
+      visible: true,
+      sortOrder: 10,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const inCustom = {
+      ...context('custom', {
+        title: 'Async Patterns',
+        contentType: 'video',
+        libraryId: customLibrary.id,
+      }),
+      library: customLibrary,
+    };
+    const inBuiltin = context('builtin', {
+      title: 'General Clip',
+      contentType: 'video',
+      libraryId: 'library-video',
+    });
+    const contexts = [inCustom, inBuiltin];
+
+    expect(
+      applyLibraryFilters(contexts, { libraryId: customLibrary.id }).map((c) => c.item.id),
+    ).toEqual(['custom']);
+    expect(
+      applyLibraryFilters(contexts, { libraryId: 'library-video' }).map((c) => c.item.id),
+    ).toEqual(['builtin']);
+
+    const index = buildLibrarySearchIndex(contexts.map(toSearchDocument));
+    expect(searchDocumentIds(index, 'Programming Tutorials')).toEqual(['custom']);
+  });
 });

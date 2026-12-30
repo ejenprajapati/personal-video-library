@@ -39,9 +39,12 @@ export default function OrganizeDialog({ item, open, onClose }: OrganizeDialogPr
   const seriesList = useSeriesList();
   const preferences = usePreferences();
   const libraries = useLibraries(true);
-  const [librarySelection, setLibrarySelection] = useState(
-    item.libraryId ?? builtinLibraryIdForType(item.contentType),
-  );
+  const currentLibraryId =
+    item.libraryId ?? builtinLibraryIdForType(item.contentType);
+  const currentLibraryName =
+    libraries?.find((library) => library.id === currentLibraryId)?.name ??
+    (item.contentType === 'other' ? 'bookmark' : item.contentType);
+  const [librarySelection, setLibrarySelection] = useState(currentLibraryId);
 
   useEffect(() => {
     void ensureDefaultLibrariesAndViews().catch(() => undefined);
@@ -145,7 +148,7 @@ export default function OrganizeDialog({ item, open, onClose }: OrganizeDialogPr
       <div className="min-w-0">
         <h2 className="line-clamp-2 text-lg font-semibold">{item.title}</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          {item.sourceName} · {item.contentType}
+          {item.sourceName} · {currentLibraryName}
         </p>
       </div>
       <button

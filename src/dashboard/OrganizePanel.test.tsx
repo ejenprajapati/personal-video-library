@@ -42,6 +42,7 @@ describe('OrganizeDialog', () => {
     await waitFor(() => {
       expect(select.querySelector('option[value="library-movie"]')).toBeTruthy();
     });
+    expect(screen.getByText(/· Bookmarks$/)).toBeTruthy();
     fireEvent.change(select, { target: { value: 'library-movie' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply library' }));
     await waitFor(async () => {
