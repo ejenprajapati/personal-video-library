@@ -3,11 +3,18 @@ import type {
   Collection,
   ItemCollection,
   ItemTag,
+  Library,
   SavedItem,
+  SavedView,
   Series,
   Tag,
   UserPreferences,
 } from '../types/entities';
+import {
+  builtinLibraryIdForType,
+  builtinLibrarySeeds,
+  systemSavedViewSeeds,
+} from './defaultLibraries';
 import { normaliseUrl } from '../services/url/normalise';
 import { parseHttpUrl } from '../utils/url';
 
@@ -21,6 +28,11 @@ import { parseHttpUrl } from '../utils/url';
  * normalisedUrl with the provider-aware normaliser (YouTube equivalence)
  * and drops later duplicates that collide under the new keys, keeping the
  * earliest item and deleting only the duplicate's join rows.
+ * v3 (Phase 3.4.3): adds libraries/savedViews tables, seeds built-in
+ * libraries/views with stable IDs, and backfills each item's primary
+ * `libraryId` from its legacy `contentType` (`other`/unknown -> bookmark).
+ * Item IDs and all relationships are preserved; `contentType` is kept as
+ * the denormalised effective builtin type kept in sync by services.
  */
 
 const SCHEMA_V1 = {
@@ -42,6 +54,8 @@ export class PersonalLibraryDatabase extends Dexie {
   itemTags!: Table<ItemTag, [string, string]>;
   itemCollections!: Table<ItemCollection, [string, string]>;
   preferences!: Table<UserPreferences, string>;
+  libraries!: Table<Library, string>;
+  savedViews!: Table<SavedView, string>;
 
   constructor(name = 'personal-video-library') {
     super(name);
@@ -75,6 +89,31 @@ export class PersonalLibraryDatabase extends Dexie {
           if (item.normalisedUrl !== key) {
             await itemsTable.update(item.id, { normalisedUrl: key });
           }
+        }
+      });
+    this.version(3)
+      .stores({
+        ...SCHEMA_V1,
+        items:
+          'id, &normalisedUrl, sourceKey, libraryId, watchStatus, isArchived, seriesId, createdAt, updatedAt',
+        libraries: 'id, &normalisedName, builtinType, kind',
+        savedViews: 'id, &normalisedName, kind',
+      })
+      .upgrade(async (tx) => {
+        const now = Date.now();
+        await tx.table<Library, string>('libraries').bulkAdd(builtinLibrarySeeds(now));
+        await tx.table<SavedView, string>('savedViews').bulkAdd(systemSavedViewSeeds(now));
+        const itemsTable = tx.table<SavedItem, string>('items');
+        const items = await itemsTable.toArray();
+        for (const item of items) {
+          const builtinType =
+            item.contentType === 'other' || !item.contentType
+              ? 'bookmark'
+              : item.contentType;
+          await itemsTable.update(item.id, {
+            libraryId: builtinLibraryIdForType(builtinType),
+            contentType: builtinType,
+          } as Partial<SavedItem>);
         }
       });
   }

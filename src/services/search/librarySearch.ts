@@ -1,5 +1,6 @@
 import MiniSearch from 'minisearch';
 import type { SavedItem } from '../../types/entities';
+import { builtinLibraryIdForType } from '../../db/defaultLibraries';
 import type {
   LibraryFilters,
   LibrarySearchDocument,
@@ -14,7 +15,7 @@ import type {
  */
 
 export function toSearchDocument(context: SearchItemContext): LibrarySearchDocument {
-  const { item, tagNames, collectionNames, seriesName } = context;
+  const { item, tagNames, collectionNames, seriesName, library } = context;
   return {
     id: item.id,
     title: item.title,
@@ -24,13 +25,14 @@ export function toSearchDocument(context: SearchItemContext): LibrarySearchDocum
     tags: tagNames.join(' '),
     collections: collectionNames.join(' '),
     seriesName: seriesName ?? '',
+    library: library ? `${library.name} ${library.builtinType}` : item.contentType,
     url: item.originalUrl,
   };
 }
 
 export function buildLibrarySearchIndex(documents: LibrarySearchDocument[]) {
   const index = new MiniSearch<LibrarySearchDocument>({
-    fields: ['title', 'sourceName', 'description', 'creator', 'tags', 'collections', 'seriesName', 'url'],
+    fields: ['title', 'sourceName', 'description', 'creator', 'tags', 'collections', 'seriesName', 'library', 'url'],
     storeFields: ['id'],
     searchOptions: {
       prefix: true,
@@ -39,6 +41,7 @@ export function buildLibrarySearchIndex(documents: LibrarySearchDocument[]) {
       boost: {
         title: 5,
         seriesName: 3,
+        library: 3,
         tags: 3,
         collections: 3,
         creator: 2,
@@ -67,6 +70,11 @@ export function applyLibraryFilters(
   filters: LibraryFilters,
 ): SearchItemContext[] {
   return contexts.filter(({ item, tagIds, collectionIds }) => {
+    if (filters.libraryId) {
+      const effectiveLibraryId =
+        item.libraryId ?? builtinLibraryIdForType(item.contentType);
+      if (effectiveLibraryId !== filters.libraryId) return false;
+    }
     if (filters.sourceKey && item.sourceKey !== filters.sourceKey) return false;
     if (filters.contentType) {
       const effectiveType = item.contentType === 'other' ? 'bookmark' : item.contentType;

@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircle2, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import TagEditor, { type PendingManualTag } from '../components/TagEditor';
-import { useItem, usePreferences } from '../hooks/useItems';
+import { useItem, useLibraries, usePreferences } from '../hooks/useItems';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
-import { reclassifyItem } from '../db/services/items';
+import { assignItemToLibrary } from '../db/services/items';
+import { ensureDefaultLibrariesAndViews } from '../db/services/libraries';
+import { builtinLibraryIdForType } from '../db/defaultLibraries';
 import { suggestTags } from '../services/tags/suggestTags';
 import { normaliseNameKey } from '../utils/text';
 
@@ -24,17 +26,21 @@ interface SaveTaggingBannerProps {
 export default function SaveTaggingBanner({ itemId, duplicate = false, onClose }: SaveTaggingBannerProps) {
   const item = useItem(itemId);
   const preferences = usePreferences();
+  const libraries = useLibraries(true);
   const assignedTags = useLiveQuery(() => tagsForItem(itemId), [itemId]);
   const [selectedState, setSelectedState] = useState<string[] | null>(null);
   const [appliedNames, setAppliedNames] = useState<string[] | null>(null);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
-  const [classificationChoice, setClassificationChoice] = useState<
-    'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
-  >(null);
+  const [libraryChoice, setLibraryChoice] = useState<string | null>(null);
+  const [libraryStatus, setLibraryStatus] = useState<string | null>(null);
   const [classificationApplied, setClassificationApplied] = useState(false);
   const [classificationError, setClassificationError] = useState<string | null>(null);
   const [manualTags, setManualTags] = useState<PendingManualTag[]>([]);
+
+  useEffect(() => {
+    void ensureDefaultLibrariesAndViews().catch(() => undefined);
+  }, []);
 
   const suggestions = useMemo(() => {
     if (!item || !assignedTags || preferences?.smartTagsEnabled === false) return [];
@@ -53,8 +59,21 @@ export default function SaveTaggingBanner({ itemId, duplicate = false, onClose }
     selectedState ?? suggestions.map((tag) => normaliseNameKey(tag));
 
   const lowConfidence = item?.classificationConfidence === 'low';
-  const suggestedType = item?.contentType === 'other' ? 'bookmark' : item?.contentType;
-  const classificationTypes = ['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'] as const;
+  const currentLibraryId = item
+    ? item.libraryId ?? builtinLibraryIdForType(item.contentType)
+    : 'library-bookmark';
+  const libraryOptions =
+    libraries && libraries.length > 0
+      ? libraries
+      : (['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'] as const).map(
+          (builtinType) => ({
+            id: builtinLibraryIdForType(builtinType),
+            name: builtinType.replaceAll('-', ' '),
+            builtinType,
+          }),
+        );
+  const suggestedLibraryName =
+    libraryOptions.find((option) => option.id === currentLibraryId)?.name ?? 'Bookmarks';
 
   const handleToggle = (tag: string) => {
     const key = normaliseNameKey(tag);
@@ -89,28 +108,40 @@ export default function SaveTaggingBanner({ itemId, duplicate = false, onClose }
     }
   };
 
-  const handleConfirmClassification = async () => {
+  const handleConfirmLibrary = async () => {
     if (!item) return;
-    // Untouched select means "accept the suggested type" — the effective
+    setClassificationError(null);
+    setLibraryStatus(null);
+    // Untouched select means "accept the suggested library" — the effective
     // choice must mirror the displayed select value, not the raw state.
-    const effectiveChoice = classificationChoice ?? suggestedType ?? 'bookmark';
+    const effectiveLibraryId = libraryChoice ?? currentLibraryId;
+    const target = libraryOptions.find((option) => option.id === effectiveLibraryId);
     const incompatible = Boolean(
-      item.seriesId && effectiveChoice !== 'tv-series' && effectiveChoice !== 'anime',
+      item.seriesId &&
+        target &&
+        target.builtinType !== 'tv-series' &&
+        target.builtinType !== 'anime',
     );
     if (
       incompatible &&
       !window.confirm(
-        'This item belongs to a series. Changing its type will detach it from the series. Continue?',
+        'This item belongs to a series. Moving it to this library will detach it from the series. Continue?',
       )
     ) {
-      setClassificationError('Type not changed. The item and its series relationship were preserved.');
+      setClassificationError(
+        'Library not changed. The item and its series relationship were preserved.',
+      );
       return;
     }
     try {
-      await reclassifyItem(item.id, effectiveChoice, incompatible);
+      await ensureDefaultLibrariesAndViews();
+      await assignItemToLibrary(item.id, effectiveLibraryId, incompatible);
       setClassificationApplied(true);
+      setLibraryStatus(`Saved to ${target?.name ?? 'selected library'}.`);
     } catch {
-      setClassificationError('Type could not be changed. The saved item remains in your library.');
+      setClassificationError(
+        'Library could not be changed. The saved item remains in your library.',
+      );
     }
   };
 
@@ -178,27 +209,27 @@ export default function SaveTaggingBanner({ itemId, duplicate = false, onClose }
         </button>
       </div>
 
-      {lowConfidence && !classificationApplied && (
+      {item && lowConfidence && !classificationApplied && (
         <div className="mt-3 space-y-2 rounded-md border border-border p-3">
-          <p className="text-sm font-medium">What are you saving?</p>
-          {suggestedType && (
-            <p className="text-xs text-muted-foreground">Suggested: {suggestedType}</p>
-          )}
+          <p className="text-sm font-medium">Choose a library for this item</p>
+          <p className="text-xs text-muted-foreground">Suggested: {suggestedLibraryName}</p>
           <label className="block text-sm">
-            <span className="sr-only">Content type</span>
+            <span className="sr-only">Primary library</span>
             <select
-              aria-label="Content type"
-              value={classificationChoice ?? suggestedType ?? 'bookmark'}
-              onChange={(event) => setClassificationChoice(event.target.value as typeof classificationTypes[number])}
+              aria-label="Primary library"
+              value={libraryChoice ?? currentLibraryId}
+              onChange={(event) => setLibraryChoice(event.target.value)}
               className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
             >
-              {classificationTypes.map((type) => (
-                <option key={type} value={type}>{type.replaceAll('-', ' ')}</option>
+              {libraryOptions.map((library) => (
+                <option key={library.id} value={library.id}>
+                  {library.name}
+                </option>
               ))}
             </select>
           </label>
           <div className="flex gap-2">
-            <Button type="button" size="sm" onClick={() => void handleConfirmClassification()}>
+            <Button type="button" size="sm" onClick={() => void handleConfirmLibrary()}>
               Confirm
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setClassificationApplied(true)}>
@@ -211,6 +242,46 @@ export default function SaveTaggingBanner({ itemId, duplicate = false, onClose }
             </p>
           )}
         </div>
+      )}
+
+      {item && !lowConfidence && (
+        <div className="mt-3 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Primary library"
+              value={libraryChoice ?? currentLibraryId}
+              onChange={(event) => setLibraryChoice(event.target.value)}
+              className="h-8 min-w-44 rounded-md border border-input bg-background px-2 text-xs"
+            >
+              {libraryOptions.map((library) => (
+                <option key={library.id} value={library.id}>
+                  {library.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!libraryChoice || libraryChoice === currentLibraryId}
+              onClick={() => void handleConfirmLibrary()}
+            >
+              Move to library
+            </Button>
+          </div>
+          {classificationError && (
+            <p className="text-xs text-destructive" role="alert">
+              {classificationError}
+            </p>
+          )}
+        </div>
+      )}
+
+      {libraryStatus && (
+        <p className="mt-2 flex items-center gap-2 text-xs text-success" role="status">
+          <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+          {libraryStatus}
+        </p>
       )}
 
       {!item ? (

@@ -1,12 +1,134 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 3.4.2 layout preferences)_
+_Last updated: 2026-12-30 (Phase 3.4.6 save-workflow integration — Phase 3.4 complete)_
 
 ## Current development phase
 
-**Phase 3.4.2 — Card Layout Preferences + Muted Delete Styling: complete,
-pending review.** Subphase 3.4.3 (schema v3 libraries/views) has **not**
-started.
+**Phase 3.4 (Subphases 3.4.1–3.4.6): complete, pending user review / manual
+Chrome verification.** Phase 4 has **not** started.
+
+### Subphase 3.4.6 save-workflow integration and final verification
+
+- Upgraded [src/popup/PopupApp.tsx](src/popup/PopupApp.tsx) and
+  [src/dashboard/SaveTaggingBanner.tsx](src/dashboard/SaveTaggingBanner.tsx)
+  to assign primary **Library** records (built-in or custom) via
+  `assignItemToLibrary` instead of legacy `reclassifyItem`:
+  - Low-confidence new saves display a `Primary library` selector defaulted
+    to the classifier-mapped `item.libraryId` (with fallback options before
+    `useLibraries` resolves and idempotent seeding on confirm). Untouched
+    Confirm persists the displayed selection as `classificationSource: 'user'`.
+    Series-detach confirmation and dedicated error messaging are preserved.
+  - Confident new saves expose a compact inline `Primary library` selector
+    + `Move` / `Move to library` control so users can explicitly move a
+    freshly saved item into a custom library immediately.
+- Verified duplicate save handling across all four entry points (Popup,
+  Alt+Shift+S, context-menu page/link, dashboard manual save): each shows
+  `"Already in your library."`, offers opening the existing item, creates no
+  second record, renders no tag suggestions or library/classification prompts,
+  and does not overwrite existing metadata, tags, or watch status.
+- Verified `refreshItemMetadata` preserves explicit custom `libraryId`
+  assignments (`classificationSource: 'user'`) via a new test in
+  [src/db/services/items.classification.test.ts](src/db/services/items.classification.test.ts).
+- Updated [src/popup/PopupApp.test.tsx](src/popup/PopupApp.test.tsx) (7
+  tests, incl. custom library confirmation) and
+  [src/dashboard/SaveTaggingBanner.test.tsx](src/dashboard/SaveTaggingBanner.test.tsx)
+  (7 tests, incl. custom library confirmation and series-detach cancel).
+- Also landed toolbar date-row alignment fix (`d976278`) keeping `From` /
+  `To` labels inline with `h-9` date inputs and matching `Save view` height.
+
+### Subphase 3.4.5 library and saved-view management UI
+
+- Extended [src/db/services/libraries.ts](src/db/services/libraries.ts):
+  - `updateCustomLibrary` updates name (case-insensitive uniqueness check),
+    description, and `builtinType` (blocks built-ins and rejects changing
+    to a non-series classification while series items reside in the library;
+    keeps `items[].contentType` synced when valid).
+  - `reorderLibraries` persists sequential `sortOrder` values inside one
+    transaction.
+  - `deleteCustomLibrary` now also strips stale `filters.libraryId`
+    references from `savedViews` transactionally while moving items to the
+    explicit destination (never deleting items).
+- Added `useLibrariesWithCounts` and `useSavedViews` hooks in
+  [src/hooks/useItems.ts](src/hooks/useItems.ts).
+- Added [src/dashboard/ManageLibrariesDialog.tsx](src/dashboard/ManageLibrariesDialog.tsx):
+  - Create custom libraries with name, base classification (`builtinType`),
+    and optional description (explicit membership only).
+  - Rename built-in libraries (preserving stable IDs and assignments) and
+    edit custom libraries (name, description, base classification).
+  - Reorder libraries (`Move up` / `Move down`).
+  - Hide/restore libraries; `Uncategorized` remains accessible in
+    management with no Hide or Delete actions.
+  - Delete custom libraries via inline confirmation showing the exact item
+    count to move and requiring an explicit destination (`Uncategorized` or
+    another library). Uses `mutedDestructive` icon-only delete styling.
+- Added [src/dashboard/ManageViewsDialog.tsx](src/dashboard/ManageViewsDialog.tsx):
+  - Create/edit custom views with primary library, source, collection, tag,
+    watch status, archived status, date range, search query, and sorting,
+    plus one-click `Use current filters` pre-fill.
+  - Rename and delete custom views (confirmation; items untouched).
+  - Hide and restore system views (no delete option).
+- Wired into [src/dashboard/DashboardApp.tsx](src/dashboard/DashboardApp.tsx):
+  - Replaced the hardcoded `Library views` sidebar list with live rows from
+    `useSavedViews(true)` (applying filters, query, and sort cleanly and
+    highlighting the active view).
+  - Added `Manage libraries` and `Manage views` triggers in sidebar headers
+    and a `Save view` button in the toolbar.
+
+### Subphase 3.4.4 primary-library integration
+
+- Base commit `f18e3db` (OpenCode) plus follow-up completion fixes:
+  - Search snapshot (`useLibrarySnapshot.ts`) reads `db.libraries` and
+    attaches the item's `Library` record; MiniSearch indexes `library`
+    (`name` + `builtinType`, boost `3`) and `applyLibraryFilters` filters
+    strictly by primary `libraryId`.
+  - Dashboard sidebar library rows are data-driven via `useLibraries(true)`
+    (visible, excluding `library-uncategorized`), show live item counts
+    resolved by `effectiveLibraryId`, and filter by `libraryId`.
+  - Dashboard toolbar filter (`Filter library`) lists libraries by stable
+    ID (showing `Uncategorized` only while actively filtered to it).
+  - Grid cards, list view (`SavedItemListView`), and the `OrganizeDialog`
+    subtitle resolve displayed library names from library records by stable
+    ID rather than raw `contentType`.
+  - `EditSavedItemDialog` and `OrganizeDialog` expose primary-library
+    selectors backed by `assignItemToLibrary` with series-detach
+    confirmation preserved; default libraries/views seed idempotently on
+    mount (`ensureDefaultLibrariesAndViews`).
+  - Added regression test coverage in `librarySearch.test.ts` (strict
+    `libraryId` filtering and custom library name search) and
+    `OrganizePanel.test.tsx` (resolved library name subtitle), and fixed an
+    async `useLiveQuery` race in `DashboardApp.nav.test.tsx` (awaiting
+    `findByRole('button', { name: 'YouTube' })` after collapsing the rail).
+  - **Known open issue flagged from Subphase 3.4.3 (not modified here):**
+    in `src/db/database.ts` v3 migration and `builtinLibraryIdForType`,
+    missing/`other`/unknown `contentType` values currently map to
+    `library-bookmark` rather than `library-uncategorized` (Section 12 of
+    the master brief). Requires separate approval if changing the v3
+    migration before 3.4.5/3.4.6.
+  - **Minor note:** `OrganizePanel.tsx` displays `currentLibraryName` from
+    `libraries` (fixed in this pass); `All Saved` navigation retains the
+    existing Phase 3 filter-composition behavior (does not automatically
+    clear `filters.libraryId`).
+
+### Subphase 3.4.3 schema/services
+
+- Dexie v3 adds `libraries`/`savedViews` (stable IDs; built-ins seeded in
+  migration + lazily for fresh DBs) and backfills every item’s primary
+  `libraryId` from legacy `contentType` (`other` → bookmark). Item IDs and
+  joins preserved; `contentType` remains as the denormalised effective type
+  kept in sync by services.
+- `libraries` service: idempotent seeding, custom create (unique
+  case-insensitive names), rename (stable ID), hide/restore built-ins
+  (Uncategorized cannot be hidden), counts, and custom deletion requiring an
+  explicit destination (Uncategorized or another library) in one transaction
+  — items are moved, never deleted.
+- `assignItemToLibrary` moves the primary library, marks explicit user
+  choice, and requires confirmation to detach from a series; refresh never
+  overwrites a user library.
+- `savedViews` service: system seeds (recent/want/watching/completed/
+  archived), custom CRUD with filter validation; system delete hides,
+  custom delete removes only the definition. Collection/tag deletion strips
+  stale view filters transactionally.
+- UI integration of libraries/views is Subphase 3.4.4/3.4.5 by design.
 
 ### Subphase 3.4.2 layout
 
@@ -119,7 +241,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **31 files, 151 tests passed** (Phase 3.4.2 layout + corrections: icon-only muted delete, duplicate keyboard/context/popup/banner handling with no suggestions or second record) |
+| `npm test` | ✅ **35 files, 176 tests passed** (Phase 3.4.6: custom-library confirmation in `PopupApp` & `SaveTaggingBanner`, custom-library preservation through `refreshItemMetadata`, duplicate guard verification) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -169,6 +291,11 @@ transaction — items are never deleted.
 - Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete),
   corrections commit `1a14e74` (icon-only delete + duplicate consistency),
   same-row correction `2b5ab27` (nowrap compact action row), footer
-  correction `58c1cc1` (space-between anchored Delete).
-- Push status: pushed after this docs commit; remote tip verified in the
-  phase report. Prior base branches remain available.
+  correction `58c1cc1` (space-between anchored Delete), 3.4.3 schema commit
+  `c7c0923` (v3 libraries/views + primary libraryId migration), 3.4.4 base
+  commit `f18e3db` (primary-library dashboard/search integration), 3.4.4
+  completion `b6dafd6` / docs `3394c79`, 3.4.5 management UI `52bf12c` /
+  docs `d863b34`, toolbar alignment fix `d976278`, plus Subphase 3.4.6
+  save-workflow commit and docs commit below.
+- Push status: pushed with Subphase 3.4.6 commit and docs update; remote
+  tip verified in the phase report. Prior base branches remain available.

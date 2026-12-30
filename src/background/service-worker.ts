@@ -1,4 +1,5 @@
 import { getPreferences } from '../db/services/preferences';
+import { ensureDefaultLibrariesAndViews } from '../db/services/libraries';
 import type {
   MetadataMessage,
   SaveResult,
@@ -42,6 +43,7 @@ chrome.runtime.onInstalled.addListener(() => {
       contexts: ['link'],
     });
     await getPreferences().catch(() => undefined);
+    await ensureDefaultLibrariesAndViews().catch(() => undefined);
   })();
 });
 

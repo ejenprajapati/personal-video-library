@@ -24,6 +24,8 @@ deliberate choice to minimise migrations: Phase 1 creates every table below.
 | `itemTags` | ItemTag | `[itemId+tagId]` | Many-to-many item↔tag, with assignment origin |
 | `itemCollections` | ItemCollection | `[itemId+collectionId]` | Many-to-many item↔collection |
 | `preferences` | UserPreferences | `id` = `'preferences'` | Singleton settings record |
+| `libraries` | Library | `id` (stable) | Primary classification (genuine library); built-ins seeded, custom = UUID |
+| `savedViews` | SavedView | `id` (stable) | Named filter configurations (system + custom) |
 
 Source is **not** a table: it is derived from the hostname at save time and
 snapshotted onto the item (§4.3). Episodes are **not** a separate table: an
@@ -93,7 +95,8 @@ import post-validation (Phase 4) and the Phase 5 test suite.
 | `sourceKey` | `string` | ✔ | derived | Registry key (`youtube`) or normalised hostname (§4.3). Indexed |
 | `sourceName` | `string` | ✔ | derived | Display snapshot (`YouTube`, `KissKH`, …) |
 | `sourceHostname` | `string` | ✔ | derived | Hostname sans leading `www.`; grouping fallback |
-| `contentType` | `ContentType` | ✔ | derived/default | Indexed; user-editable |
+| `contentType` | `ContentType` | ✔ | denormalised | Effective builtin type of the primary library, kept in sync by services (legacy field; `libraryId` is authoritative) |
+| `libraryId` | `string` | ✔ (v3) | derived | FK → `libraries.id`; indexed; exactly one primary library per item |
 | `watchStatus` | `WatchStatus` | ✔ | `'want-to-watch'` | Indexed; FR-23 |
 | `isArchived` | `boolean` | ✔ | `false` | Indexed; orthogonal to status (FR-25) `[APPROVAL Q4]` |
 | `notes` | `string \| undefined` | — | — | Plain text, personal |
@@ -449,6 +452,14 @@ the sole restore format (Phase 4 prompt).
   On collision the earliest `createdAt` item wins; later duplicates and their
   join rows are removed in the same migration. Covered by
   `src/db/database.test.ts` (seeded-v1 → v2 fixture).
+- **Implemented (Phase 3.4.3):** DB schema **v3** adds `libraries` and
+  `savedViews`, seeds stable built-ins (`library-video` … `library-bookmark`,
+  hidden `library-uncategorized`) and five system views, and backfills
+  `items.libraryId` from legacy `contentType` (`other`/missing → bookmark).
+  No item IDs or relationships change. Fresh installs seed lazily via
+  `ensureDefaultLibrariesAndViews`. The planned Phase 4 backup envelope
+  must be version 2 including `libraries`/`savedViews` (assignments live
+  on items as `libraryId`).
 - Downgrade safety: an older build opening a newer DB gets Dexie's
   `VersionError`; the dashboard catches open failures and shows an
   "update the extension" message instead of a crash loop (verified Phase 5).

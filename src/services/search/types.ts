@@ -1,4 +1,4 @@
-import type { SavedItem } from '../../types/entities';
+import type { Library, SavedItem } from '../../types/entities';
 
 export interface LibrarySearchDocument {
   id: string;
@@ -9,10 +9,12 @@ export interface LibrarySearchDocument {
   tags: string;
   collections: string;
   seriesName: string;
+  library: string;
   url: string;
 }
 
 export interface LibraryFilters {
+  libraryId?: string;
   sourceKey?: string;
   contentType?: string;
   collectionId?: string;
@@ -36,4 +38,5 @@ export interface SearchItemContext {
   collectionNames: string[];
   collectionIds: string[];
   seriesName?: string;
+  library?: Library;
 }

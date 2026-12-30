@@ -13,11 +13,13 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import TagEditor, { type PendingManualTag } from '../components/TagEditor';
-import { useItem, usePreferences, useRecentItems } from '../hooks/useItems';
+import { useItem, useLibraries, usePreferences, useRecentItems } from '../hooks/useItems';
 import { useApplyTheme } from '../hooks/useTheme';
 import { useSaveRequest } from '../hooks/useSaveRequest';
 import { tagsForItem, assignTagByName } from '../db/services/tags';
-import { reclassifyItem } from '../db/services/items';
+import { assignItemToLibrary } from '../db/services/items';
+import { ensureDefaultLibrariesAndViews } from '../db/services/libraries';
+import { builtinLibraryIdForType } from '../db/defaultLibraries';
 import { findByUrl } from '../services/duplicates/find';
 import { suggestTags } from '../services/tags/suggestTags';
 import { youtubeThumbnailUrl } from '../services/metadata/providers/youtube';
@@ -46,7 +48,12 @@ export default function PopupApp() {
   const { state, run } = useSaveRequest();
   const recent = useRecentItems(5);
   const preferences = usePreferences();
+  const libraries = useLibraries(true);
   useApplyTheme();
+
+  useEffect(() => {
+    void ensureDefaultLibrariesAndViews().catch(() => undefined);
+  }, []);
   // Save-time tagging state (Phase 2.1), all scoped by itemId so a stale
   // selection/applied/skipped state can never leak into the next save.
   // Selection keys null means "all current suggestions selected" (default).
@@ -61,9 +68,11 @@ export default function PopupApp() {
   }>({ itemId: null, names: [] });
   const [applyingItemId, setApplyingItemId] = useState<string | null>(null);
   const [manualTags, setManualTags] = useState<PendingManualTag[]>([]);
-  const [classificationChoice, setClassificationChoice] = useState<
-    'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
-  >(null);
+  const [libraryChoice, setLibraryChoice] = useState<string | null>(null);
+  const [libraryMovedMessage, setLibraryMovedMessage] = useState<{
+    itemId: string | null;
+    text: string;
+  }>({ itemId: null, text: '' });
   const [classificationApplied, setClassificationApplied] = useState(false);
   const [applyErrorState, setApplyErrorState] = useState<{
     itemId: string | null;
@@ -139,7 +148,8 @@ export default function PopupApp() {
       setFoundItemId(null);
       setCheckMessage(null);
       setManualTags([]);
-      setClassificationChoice(null);
+      setLibraryChoice(null);
+      setLibraryMovedMessage({ itemId: null, text: '' });
       setClassificationApplied(false);
       void run((requestId) =>
         chrome.runtime.sendMessage({
@@ -275,59 +285,190 @@ export default function PopupApp() {
         )}
         {savedItemId && state.phase === 'saved' && savedItem?.classificationConfidence === 'low' && !classificationApplied && (
           <div className="space-y-2 rounded-md border border-border p-3">
-            <p className="text-sm font-medium">What type of content are you saving?</p>
-            {savedItem && (
-              <p className="text-xs text-muted-foreground">
-                {savedItem.title} · {savedItem.sourceName}
-              </p>
-            )}
-            <select
-              aria-label="Content type"
-              value={classificationChoice ?? (savedItem.contentType === 'other' ? 'bookmark' : savedItem.contentType)}
-              onChange={(event) => setClassificationChoice(event.target.value as typeof classificationChoice)}
-              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-            >
-              {['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'].map((type) => (
-                <option key={type} value={type}>{type.replaceAll('-', ' ')}</option>
-              ))}
-            </select>
-            <div className="flex gap-2">
+            <p className="text-sm font-medium">Choose a library for this item</p>
+            <p className="text-xs text-muted-foreground">
+              {savedItem.title} · {savedItem.sourceName}
+            </p>
+            {(() => {
+              const currentLibraryId =
+                savedItem.libraryId ?? builtinLibraryIdForType(savedItem.contentType);
+              const options =
+                libraries && libraries.length > 0
+                  ? libraries
+                  : (['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'] as const).map(
+                      (builtinType) => ({
+                        id: builtinLibraryIdForType(builtinType),
+                        name: builtinType.replaceAll('-', ' '),
+                        builtinType,
+                      }),
+                    );
+              const effectiveLibraryId = libraryChoice ?? currentLibraryId;
+              return (
+                <>
+                  <select
+                    aria-label="Primary library"
+                    value={effectiveLibraryId}
+                    onChange={(event) => setLibraryChoice(event.target.value)}
+                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                  >
+                    {options.map((library) => (
+                      <option key={library.id} value={library.id}>
+                        {library.name}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        const target = options.find((option) => option.id === effectiveLibraryId);
+                        const incompatible = Boolean(
+                          savedItem.seriesId &&
+                            target &&
+                            target.builtinType !== 'tv-series' &&
+                            target.builtinType !== 'anime',
+                        );
+                        if (
+                          incompatible &&
+                          !window.confirm(
+                            'This item belongs to a series. Moving it to this library will detach it from the series. Continue?',
+                          )
+                        ) {
+                          setApplyErrorState({
+                            itemId: savedItemId,
+                            message:
+                              'Library not changed. The item and its series relationship were preserved.',
+                          });
+                          return;
+                        }
+                        void ensureDefaultLibrariesAndViews()
+                          .then(() =>
+                            assignItemToLibrary(
+                              savedItem.id,
+                              effectiveLibraryId,
+                              incompatible,
+                            ),
+                          )
+                          .then(() => {
+                            setClassificationApplied(true);
+                            setLibraryMovedMessage({
+                              itemId: savedItemId,
+                              text: `Saved to ${target?.name ?? 'selected library'}.`,
+                            });
+                          })
+                          .catch(() =>
+                            setApplyErrorState({
+                              itemId: savedItemId,
+                              message:
+                                'Library could not be changed. The saved item remains in your library.',
+                            }),
+                          );
+                      }}
+                    >
+                      Confirm
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setClassificationApplied(true)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                  {applyError && (
+                    <p className="text-sm text-destructive" role="alert">
+                      {applyError}
+                    </p>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        )}
+        {savedItemId &&
+          state.phase === 'saved' &&
+          savedItem &&
+          savedItem.classificationConfidence !== 'low' &&
+          libraries &&
+          libraries.length > 0 && (
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Primary library"
+                value={
+                  libraryChoice ??
+                  savedItem.libraryId ??
+                  builtinLibraryIdForType(savedItem.contentType)
+                }
+                onChange={(event) => setLibraryChoice(event.target.value)}
+                className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+              >
+                {libraries.map((library) => (
+                  <option key={library.id} value={library.id}>
+                    {library.name}
+                  </option>
+                ))}
+              </select>
               <Button
                 type="button"
                 size="sm"
+                variant="outline"
+                disabled={
+                  !libraryChoice ||
+                  libraryChoice ===
+                    (savedItem.libraryId ?? builtinLibraryIdForType(savedItem.contentType))
+                }
                 onClick={() => {
-                  void reclassifyItem(
-                    savedItem.id,
-                    (classificationChoice ??
-                      (savedItem.contentType === 'other'
-                        ? 'bookmark'
-                        : savedItem.contentType)) as
-                      | 'video'
-                      | 'movie'
-                      | 'tv-series'
-                      | 'anime'
-                      | 'playlist'
-                      | 'bookmark',
-                    false,
-                  )
-                    .then(() => setClassificationApplied(true))
+                  if (!libraryChoice) return;
+                  const target = libraries.find((library) => library.id === libraryChoice);
+                  const incompatible = Boolean(
+                    savedItem.seriesId &&
+                      target &&
+                      target.builtinType !== 'tv-series' &&
+                      target.builtinType !== 'anime',
+                  );
+                  if (
+                    incompatible &&
+                    !window.confirm(
+                      'This item belongs to a series. Moving it to this library will detach it from the series. Continue?',
+                    )
+                  ) {
+                    setApplyErrorState({
+                      itemId: savedItemId,
+                      message:
+                        'Library not changed. The item and its series relationship were preserved.',
+                    });
+                    return;
+                  }
+                  void assignItemToLibrary(savedItem.id, libraryChoice, incompatible)
+                    .then(() => {
+                      setLibraryMovedMessage({
+                        itemId: savedItemId,
+                        text: `Moved to ${target?.name ?? 'selected library'}.`,
+                      });
+                    })
                     .catch(() =>
                       setApplyErrorState({
                         itemId: savedItemId,
                         message:
-                          'Type could not be changed. The saved item remains in your library.',
+                          'Library could not be changed. The saved item remains in your library.',
                       }),
                     );
                 }}
               >
-                Confirm
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setClassificationApplied(true)}>
-                Cancel
+                Move
               </Button>
             </div>
-          </div>
-        )}
+          )}
+        {savedItemId &&
+          libraryMovedMessage.itemId === savedItemId &&
+          libraryMovedMessage.text && (
+            <p className="flex items-center gap-2 text-xs text-success" role="status">
+              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+              {libraryMovedMessage.text}
+            </p>
+          )}
         {savedItemId && appliedNames && (
           <p className="flex items-center gap-2 text-sm text-success" role="status">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />

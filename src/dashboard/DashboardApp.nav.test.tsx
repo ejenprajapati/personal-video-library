@@ -78,7 +78,7 @@ describe('responsive dashboard navigation', () => {
     // Collapsed rail: expand control + icon-only nav (aria-labelled).
     expect(await screen.findByRole('button', { name: 'Expand sidebar' })).toBeTruthy();
     expect(screen.queryByText('Sources')).toBeNull();
-    expect(screen.getByRole('button', { name: 'YouTube' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'YouTube' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Light' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dark' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'System' })).toBeTruthy();
@@ -164,5 +164,50 @@ describe('responsive dashboard navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select' }));
     fireEvent.click(screen.getByLabelText('Select Nav Video'));
     expect(screen.getByText('1 selected')).toBeTruthy();
+  });
+
+  it('clears previous library/view filters when navigating to All Saved or Sources', async () => {
+    // Add a completed bookmark on YouTube alongside the seeded want-to-watch video.
+    await saveItem({
+      originalUrl: 'https://www.youtube.com/watch?v=nav456',
+      title: 'Completed YT Bookmark',
+      contentTypeHint: 'bookmark',
+      watchStatus: 'completed',
+      fromPage: true,
+    });
+    viewportWidth = 1440;
+    render(<DashboardApp />);
+
+    // Enter Videos library -> only Nav Video is shown.
+    fireEvent.click(await screen.findByRole('button', { name: /^Videos/ }));
+    expect(await screen.findByRole('heading', { name: 'Videos' })).toBeTruthy();
+    expect(await screen.findByText('Nav Video')).toBeTruthy();
+    expect(screen.queryByText('Completed YT Bookmark')).toBeNull();
+
+    // All Saved resets filters and shows both items again.
+    fireEvent.click(screen.getByRole('button', { name: /^All Saved/ }));
+    expect(await screen.findByRole('heading', { name: 'All Saved' })).toBeTruthy();
+    expect(await screen.findByText('Nav Video')).toBeTruthy();
+    expect(await screen.findByText('Completed YT Bookmark')).toBeTruthy();
+
+    // Enter Videos -> switch to YouTube source -> shows ALL YouTube items.
+    fireEvent.click(screen.getByRole('button', { name: /^Videos/ }));
+    expect(await screen.findByRole('heading', { name: 'Videos' })).toBeTruthy();
+    expect(await screen.findByText('Nav Video')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^YouTube/ }));
+    expect(await screen.findByRole('heading', { name: 'YouTube' })).toBeTruthy();
+    expect(await screen.findByText('Nav Video')).toBeTruthy();
+    expect(await screen.findByText('Completed YT Bookmark')).toBeTruthy();
+
+    // Enter Want to Watch view -> switch to YouTube source -> shows ALL YouTube items.
+    fireEvent.click(await screen.findByRole('button', { name: 'Want to Watch' }));
+    expect(await screen.findByRole('heading', { name: 'Want to Watch' })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText('Completed YT Bookmark')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^YouTube/ }));
+    expect(await screen.findByRole('heading', { name: 'YouTube' })).toBeTruthy();
+    expect(await screen.findByText('Nav Video')).toBeTruthy();
+    expect(await screen.findByText('Completed YT Bookmark')).toBeTruthy();
   });
 });

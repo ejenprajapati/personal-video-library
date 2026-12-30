@@ -6,19 +6,21 @@ import type { SearchItemContext } from './types';
 export async function loadLibrarySearchSnapshot(): Promise<SearchItemContext[]> {
   return db.transaction(
     'r',
-    [db.items, db.tags, db.itemTags, db.collections, db.itemCollections, db.series],
+    [db.items, db.tags, db.itemTags, db.collections, db.itemCollections, db.series, db.libraries],
     async () => {
-      const [items, tags, itemTags, collections, itemCollections, series] = await Promise.all([
+      const [items, tags, itemTags, collections, itemCollections, series, libraries] = await Promise.all([
         db.items.toArray(),
         db.tags.toArray(),
         db.itemTags.toArray(),
         db.collections.toArray(),
         db.itemCollections.toArray(),
         db.series.toArray(),
+        db.libraries.toArray(),
       ]);
       const tagById = new Map(tags.map((tag) => [tag.id, tag]));
       const collectionById = new Map(collections.map((collection) => [collection.id, collection]));
       const seriesById = new Map(series.map((entry) => [entry.id, entry]));
+      const libraryById = new Map(libraries.map((library) => [library.id, library]));
 
       return items.map((item) => {
         const joinedTags = itemTags.filter((row) => row.itemId === item.id);
@@ -44,6 +46,7 @@ export async function loadLibrarySearchSnapshot(): Promise<SearchItemContext[]> 
           collectionNames,
           collectionIds,
           seriesName: item.seriesId ? seriesById.get(item.seriesId)?.title : undefined,
+          library: item.libraryId ? libraryById.get(item.libraryId) : undefined,
         };
       });
     },

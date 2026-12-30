@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   AlertTriangle,
+  Bookmark,
   ExternalLink,
   Settings2,
   Folder,
@@ -34,11 +35,15 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLibrarySearch } from '../hooks/useLibrarySearch';
 import type { LibraryFilters, LibrarySort } from '../services/search/types';
 import EditSavedItemDialog from './EditSavedItemDialog';
+import ManageLibrariesDialog from './ManageLibrariesDialog';
+import ManageViewsDialog from './ManageViewsDialog';
 import SavedItemListView from './SavedItemListView';
 import type {
   CardSize,
   MaxColumns,
   SavedItem,
+  SavedView,
+  SavedViewFilterConfig,
   ThemePreference,
   WatchStatus,
 } from '../types/entities';
@@ -48,7 +53,9 @@ import {
   useAllItems,
   useCollectionAssignments,
   useCollectionsWithCounts,
+  useLibraries,
   usePreferences,
+  useSavedViews,
   useSeriesEpisodes,
   useSeriesList,
   useTagAssignments,
@@ -59,6 +66,11 @@ import {
   useMediaQuery,
 } from '../hooks/useMediaQuery';
 import { updatePreferences } from '../db/services/preferences';
+import { ensureDefaultLibrariesAndViews } from '../db/services/libraries';
+import {
+  builtinLibraryIdForType,
+  UNCATEGORIZED_LIBRARY_ID,
+} from '../db/defaultLibraries';
 import {
   createCollection,
   deleteCollection,
@@ -108,6 +120,23 @@ export default function DashboardApp() {
   const tagAssignments = useTagAssignments();
   const collectionAssignments = useCollectionAssignments();
   const preferences = usePreferences();
+  const libraries = useLibraries(true);
+  const savedViews = useSavedViews(true);
+  const librariesById = useMemo(
+    () => new Map((libraries ?? []).map((library) => [library.id, library])),
+    [libraries],
+  );
+  const effectiveLibraryId = (item: SavedItem) =>
+    item.libraryId ?? builtinLibraryIdForType(item.contentType);
+  const libraryNameFor = (item: SavedItem) =>
+    librariesById.get(effectiveLibraryId(item))?.name ??
+    (item.contentType === 'other' ? 'bookmark' : item.contentType);
+
+  // Seed built-in libraries/views once for fresh installs (worker also
+  // ensures onInstalled; idempotent and write-safe outside liveQuery).
+  useEffect(() => {
+    void ensureDefaultLibrariesAndViews().catch(() => undefined);
+  }, []);
   const { preference: themePreference } = useApplyTheme();
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const inCompactBand = useMediaQuery(COMPACT_BAND_MEDIA_QUERY);
@@ -197,6 +226,12 @@ export default function DashboardApp() {
   const [viewModeOverride, setViewModeOverride] = useState<'grid' | 'list' | null>(null);
   const viewMode = viewModeOverride ?? preferences?.viewMode ?? 'grid';
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
+  const [manageLibrariesOpen, setManageLibrariesOpen] = useState(false);
+  const [manageViewsState, setManageViewsState] = useState<{
+    open: boolean;
+    fromCurrent: boolean;
+  }>({ open: false, fromCurrent: false });
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
 
   const setDashboardViewMode = (next: 'grid' | 'list') => {
     setViewModeOverride(next);
@@ -250,6 +285,16 @@ export default function DashboardApp() {
     return map;
   }, [tagAssignments]);
 
+  const availableTags = useMemo(
+    () =>
+      [
+        ...new Map(
+          (tagAssignments ?? []).map((assignment) => [assignment.tag.id, assignment.tag]),
+        ).values(),
+      ].sort((a, b) => a.name.localeCompare(b.name)),
+    [tagAssignments],
+  );
+
   const collectionsByItem = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const assignment of collectionAssignments ?? []) {
@@ -298,10 +343,17 @@ export default function DashboardApp() {
     return base;
   }, [filters, selection]);
 
-  const searchRefreshKey = useMemo(
-    () => (items ?? []).reduce((key, item) => key + item.updatedAt + item.createdAt, 0),
-    [items],
-  );
+  const searchRefreshKey = useMemo(() => {
+    const itemKey = (items ?? []).reduce(
+      (key, item) => key + item.updatedAt + item.createdAt,
+      0,
+    );
+    const libraryKey = (libraries ?? []).reduce(
+      (key, library) => key + library.updatedAt + library.name.length,
+      0,
+    );
+    return itemKey + libraryKey;
+  }, [items, libraries]);
   const librarySearch = useLibrarySearch(debouncedSearch, sectionFilters, sort, searchRefreshKey);
   const visibleItems = useMemo(() => {
     const hasSearchOrFilter =
@@ -341,6 +393,11 @@ export default function DashboardApp() {
     items === undefined ||
     (selection.kind === 'series' && seriesEpisodes === undefined);
 
+  const resolvedActiveViewId =
+    activeViewId && savedViews?.some((view) => view.id === activeViewId && view.visible)
+      ? activeViewId
+      : null;
+
   const heading = useMemo(() => {
     if (selection.kind === 'source') {
       return sources.find((s) => s.key === selection.key)?.name ?? 'Saved';
@@ -351,8 +408,29 @@ export default function DashboardApp() {
       );
     }
     if (selection.kind === 'series') return selectedSeries?.title ?? 'Series';
+    if (resolvedActiveViewId) {
+      return (
+        savedViews?.find((view) => view.id === resolvedActiveViewId)?.name ??
+        'All Saved'
+      );
+    }
+    if (filters.libraryId) {
+      return (
+        librariesById.get(filters.libraryId)?.name ??
+        'All Saved'
+      );
+    }
     return 'All Saved';
-  }, [selection, sources, collections, selectedSeries]);
+  }, [
+    selection,
+    sources,
+    collections,
+    selectedSeries,
+    resolvedActiveViewId,
+    savedViews,
+    filters.libraryId,
+    librariesById,
+  ]);
 
   const progress = useMemo(
     () => (selection.kind === 'series' ? computeSeriesProgress(visibleItems) : null),
@@ -485,9 +563,53 @@ export default function DashboardApp() {
   const setThemePreference = (theme: ThemePreference) => {
     void updatePreferences({ theme }).catch(() => undefined);
   };
-  const handleNavigate = (next: Selection) => {
+  const handleNavigate = (
+    next: Selection,
+    options?: { preserveFilters?: boolean },
+  ) => {
+    if (!options?.preserveFilters) {
+      setFilters({});
+      setSearchText('');
+      setActiveViewId(null);
+    }
     setSelection(next);
     setDrawerOpen(false);
+  };
+  const normaliseViewSort = (sortValue: SavedViewFilterConfig['sort']): LibrarySort => {
+    switch (sortValue) {
+      case 'oldest-added':
+      case 'created-asc':
+        return 'oldest-added';
+      case 'alphabetical':
+      case 'title-asc':
+        return 'alphabetical';
+      case 'recently-updated':
+      case 'updated-desc':
+        return 'recently-updated';
+      case 'recently-added':
+      case 'created-desc':
+      default:
+        return 'recently-added';
+    }
+  };
+  const applySavedView = (view: SavedView) => {
+    setFilters({
+      libraryId: view.filters.libraryId,
+      sourceKey: view.filters.sourceKey,
+      contentType: view.filters.contentType,
+      collectionId: view.filters.collectionId,
+      tagId: view.filters.tagId,
+      watchStatus: view.filters.watchStatus,
+      archived: view.filters.archived,
+      dateFrom: view.filters.dateFrom,
+      dateTo: view.filters.dateTo,
+    });
+    setSearchText(view.filters.query ?? '');
+    if (view.filters.sort) {
+      setSort(normaliseViewSort(view.filters.sort));
+    }
+    setActiveViewId(view.id);
+    handleNavigate({ kind: 'all' }, { preserveFilters: true });
   };
   const closeDrawerWithFocus = () => {
     setDrawerOpen(false);
@@ -575,9 +697,16 @@ export default function DashboardApp() {
             <button
               type="button"
               onClick={() => handleNavigate({ kind: 'all' })}
-              aria-current={selection.kind === 'all' ? 'page' : undefined}
+              aria-current={
+                selection.kind === 'all' && !resolvedActiveViewId && !filters.libraryId
+                  ? 'page'
+                  : undefined
+              }
               aria-label={collapsed ? 'All Saved' : undefined}
-              className={navButtonClass(selection.kind === 'all', collapsed)}
+              className={navButtonClass(
+                selection.kind === 'all' && !resolvedActiveViewId && !filters.libraryId,
+                collapsed,
+              )}
               {...railTooltipProps(collapsed, 'All Saved')}
             >
               <LayoutGrid className="size-5 shrink-0" aria-hidden />
@@ -592,77 +721,108 @@ export default function DashboardApp() {
 
           <div>
             {!collapsed && (
-              <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Library
-              </h2>
+              <div className="flex items-center justify-between px-3 pb-1">
+                <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Library
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Manage libraries"
+                  title="Manage libraries"
+                  onClick={() => setManageLibrariesOpen(true)}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Settings2 className="size-4" aria-hidden />
+                </button>
+              </div>
             )}
-            {[
-              { value: 'video', label: 'Videos', Icon: LayoutGrid },
-              { value: 'movie', label: 'Movies', Icon: Folder },
-              { value: 'tv-series', label: 'TV Series', Icon: Tv },
-              { value: 'anime', label: 'Anime', Icon: Tv },
-              { value: 'playlist', label: 'Playlists', Icon: LayoutGrid },
-              { value: 'bookmark', label: 'Bookmarks', Icon: Folder },
-            ].map(({ value, label, Icon }) => (
-              <button
-                key={value}
-                type="button"
-                aria-label={collapsed ? label : undefined}
-                onClick={() => {
-                  setFilters((current) => ({ ...current, contentType: value }));
-                  handleNavigate({ kind: 'all' });
-                }}
-                className={navButtonClass(filters.contentType === value, collapsed)}
-                {...railTooltipProps(collapsed, label)}
-              >
-                <Icon className="size-5 shrink-0" aria-hidden />
-                {!collapsed && (
-                  <>
-                    <span>{label}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {(items ?? []).filter((item) =>
-                        (item.contentType === 'other' ? 'bookmark' : item.contentType) === value,
-                      ).length}
-                    </span>
-                  </>
-                )}
-              </button>
-            ))}
+            {(libraries ?? [])
+              .filter((library) => library.visible && library.id !== UNCATEGORIZED_LIBRARY_ID)
+              .map((library) => {
+                const Icon =
+                  library.builtinType === 'tv-series' || library.builtinType === 'anime'
+                    ? Tv
+                    : library.builtinType === 'movie' || library.builtinType === 'bookmark'
+                      ? Folder
+                      : LayoutGrid;
+                const count = (items ?? []).filter(
+                  (item) => effectiveLibraryId(item) === library.id,
+                ).length;
+                return (
+                  <button
+                    key={library.id}
+                    type="button"
+                    aria-label={collapsed ? library.name : undefined}
+                    onClick={() => {
+                      setActiveViewId(null);
+                      setSearchText('');
+                      setFilters({ libraryId: library.id });
+                      handleNavigate({ kind: 'all' }, { preserveFilters: true });
+                    }}
+                    className={navButtonClass(
+                      selection.kind === 'all' &&
+                        !resolvedActiveViewId &&
+                        filters.libraryId === library.id,
+                      collapsed,
+                    )}
+                    {...railTooltipProps(collapsed, library.name)}
+                  >
+                    <Icon className="size-5 shrink-0" aria-hidden />
+                    {!collapsed && (
+                      <>
+                        <span className="truncate">{library.name}</span>
+                        <span className="text-xs text-muted-foreground">{count}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
           </div>
 
           <div>
             {!collapsed && (
-              <h2 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Library views
-              </h2>
+              <div className="flex items-center justify-between px-3 pb-1">
+                <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Library views
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Manage views"
+                  title="Manage views"
+                  onClick={() => setManageViewsState({ open: true, fromCurrent: false })}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Settings2 className="size-4" aria-hidden />
+                </button>
+              </div>
             )}
-            {[
-              { key: 'recent', label: 'Recently Saved', Icon: LayoutGrid, status: undefined, archived: undefined },
-              { key: 'want', label: 'Want to Watch', Icon: SlidersHorizontal, status: 'want-to-watch', archived: false },
-              { key: 'watching', label: 'Watching', Icon: Tv, status: 'watching', archived: false },
-              { key: 'completed', label: 'Completed', Icon: LayoutGrid, status: 'completed', archived: false },
-              { key: 'archived', label: 'Archived', Icon: Folder, status: undefined, archived: true },
-            ].map(({ key, label, Icon, status, archived }) => (
-              <button
-                key={key}
-                type="button"
-                aria-label={collapsed ? label : undefined}
-                onClick={() => {
-                  setFilters((current) => ({
-                    ...current,
-                    watchStatus: status,
-                    archived,
-                  }));
-                  if (key === 'recent') setSort('recently-added');
-                  handleNavigate({ kind: 'all' });
-                }}
-                className={navButtonClass(false, collapsed)}
-                {...railTooltipProps(collapsed, label)}
-              >
-                <Icon className="size-5 shrink-0" aria-hidden />
-                {!collapsed && <span>{label}</span>}
-              </button>
-            ))}
+            {(savedViews ?? [])
+              .filter((view) => view.visible)
+              .map((view) => {
+                const Icon =
+                  view.builtinKey === 'want-to-watch'
+                    ? SlidersHorizontal
+                    : view.builtinKey === 'watching'
+                      ? Tv
+                      : view.builtinKey === 'archived'
+                        ? Folder
+                        : view.kind === 'custom'
+                          ? Bookmark
+                          : LayoutGrid;
+                return (
+                  <button
+                    key={view.id}
+                    type="button"
+                    aria-label={collapsed ? view.name : undefined}
+                    onClick={() => applySavedView(view)}
+                    className={navButtonClass(resolvedActiveViewId === view.id, collapsed)}
+                    {...railTooltipProps(collapsed, view.name)}
+                  >
+                    <Icon className="size-5 shrink-0" aria-hidden />
+                    {!collapsed && <span className="truncate">{view.name}</span>}
+                  </button>
+                );
+              })}
           </div>
 
           <div>
@@ -1074,20 +1234,29 @@ export default function DashboardApp() {
             />
           </label>
           <select
-            aria-label="Filter content type"
-            value={filters.contentType ?? ''}
+            aria-label="Filter library"
+            value={filters.libraryId ?? ''}
             onChange={(event) =>
               setFilters((current) => ({
                 ...current,
-                contentType: event.target.value || undefined,
+                libraryId: event.target.value || undefined,
+                contentType: undefined,
               }))
             }
             className="h-9 rounded-md border border-input bg-background px-2 text-sm"
           >
-            <option value="">All types</option>
-            {['video', 'movie', 'tv-series', 'anime', 'playlist', 'bookmark'].map((value) => (
-              <option key={value} value={value}>{value}</option>
-            ))}
+            <option value="">All libraries</option>
+            {(libraries ?? [])
+              .filter(
+                (library) =>
+                  library.id !== UNCATEGORIZED_LIBRARY_ID ||
+                  filters.libraryId === UNCATEGORIZED_LIBRARY_ID,
+              )
+              .map((library) => (
+                <option key={library.id} value={library.id}>
+                  {library.name}
+                </option>
+              ))}
           </select>
           <select
             aria-label="Filter source"
@@ -1167,13 +1336,13 @@ export default function DashboardApp() {
             <option value="alphabetical">Alphabetical</option>
             <option value="recently-updated">Recently updated</option>
           </select>
-          <div className="flex flex-wrap items-center gap-1">
-            <label className="text-xs text-muted-foreground">
-              From
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>From</span>
               <Input
                 aria-label="Saved date from"
                 type="date"
-                className="ml-1 h-9 w-36"
+                className="h-9 w-36"
                 value={filters.dateFrom ? new Date(filters.dateFrom).toISOString().slice(0, 10) : ''}
                 onChange={(event) =>
                   setFilters((current) => ({
@@ -1185,12 +1354,12 @@ export default function DashboardApp() {
                 }
               />
             </label>
-            <label className="text-xs text-muted-foreground">
-              To
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>To</span>
               <Input
                 aria-label="Saved date to"
                 type="date"
-                className="ml-1 h-9 w-36"
+                className="h-9 w-36"
                 value={filters.dateTo ? new Date(filters.dateTo).toISOString().slice(0, 10) : ''}
                 onChange={(event) =>
                   setFilters((current) => ({
@@ -1204,6 +1373,16 @@ export default function DashboardApp() {
             </label>
           </div>
           <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Save view"
+              className="h-9 px-3"
+              onClick={() => setManageViewsState({ open: true, fromCurrent: true })}
+            >
+              Save view
+            </Button>
             <Button
               type="button"
               size="icon"
@@ -1350,6 +1529,9 @@ export default function DashboardApp() {
             items={visibleItems}
             tagNamesByItem={tagsByItem}
             collectionNamesByItem={collectionsByItem}
+            libraryNameByItem={new Map(
+              visibleItems.map((item) => [item.id, libraryNameFor(item)]),
+            )}
             onOpen={(item) => {
               if (parseHttpUrl(item.originalUrl)) {
                 window.open(item.originalUrl, '_blank', 'noopener,noreferrer');
@@ -1411,7 +1593,7 @@ export default function DashboardApp() {
                     </select>
                   </label>
                   <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
-                    {item.sourceName} · {(item.contentType === 'other' ? 'bookmark' : item.contentType)} ·{' '}
+                    {item.sourceName} · {libraryNameFor(item)} ·{' '}
                     {new Date(item.createdAt).toLocaleDateString()}
                     {itemSeries
                       ? ` · ${itemSeries.title}${
@@ -1510,8 +1692,31 @@ export default function DashboardApp() {
           <EditSavedItemDialog
             key={editingItem.id}
             item={editingItem}
+            libraries={libraries ?? []}
             open={Boolean(editingItem)}
             onClose={() => setEditingItem(null)}
+          />
+        )}
+        <ManageLibrariesDialog
+          open={manageLibrariesOpen}
+          onClose={() => setManageLibrariesOpen(false)}
+        />
+        {manageViewsState.open && (
+          <ManageViewsDialog
+            key={manageViewsState.fromCurrent ? 'from-current' : 'manage'}
+            open={manageViewsState.open}
+            onClose={() => setManageViewsState({ open: false, fromCurrent: false })}
+            libraries={libraries ?? []}
+            sources={sources}
+            collections={collections ?? []}
+            tags={availableTags}
+            currentFilters={filters}
+            currentQuery={searchText}
+            currentSort={sort}
+            initialFromCurrent={manageViewsState.fromCurrent}
+            onViewDeleted={(deletedId) => {
+              if (activeViewId === deletedId) setActiveViewId(null);
+            }}
           />
         )}
       </div>

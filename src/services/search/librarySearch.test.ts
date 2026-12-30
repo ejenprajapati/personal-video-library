@@ -22,6 +22,9 @@ function context(id: string, overrides: Partial<SearchItemContext['item']> = {})
       sourceName: overrides.sourceName ?? 'Example',
       sourceHostname: 'example.com',
       contentType: overrides.contentType ?? 'video',
+      libraryId:
+        overrides.libraryId ??
+        `library-${overrides.contentType === 'other' ? 'bookmark' : (overrides.contentType ?? 'video')}`,
       watchStatus: overrides.watchStatus ?? 'want-to-watch',
       isArchived: overrides.isArchived ?? false,
       createdAt: overrides.createdAt ?? 100,
@@ -115,5 +118,43 @@ describe('library search', () => {
       'recently-added',
     );
     expect(results.map((item) => item.id)).toEqual(['a']);
+  });
+
+  it('filters strictly by primary libraryId and matches custom library names', () => {
+    const customLibrary = {
+      id: 'custom-tutorials',
+      name: 'Programming Tutorials',
+      normalisedName: 'programming tutorials',
+      kind: 'custom' as const,
+      builtinType: 'video' as const,
+      visible: true,
+      sortOrder: 10,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const inCustom = {
+      ...context('custom', {
+        title: 'Async Patterns',
+        contentType: 'video',
+        libraryId: customLibrary.id,
+      }),
+      library: customLibrary,
+    };
+    const inBuiltin = context('builtin', {
+      title: 'General Clip',
+      contentType: 'video',
+      libraryId: 'library-video',
+    });
+    const contexts = [inCustom, inBuiltin];
+
+    expect(
+      applyLibraryFilters(contexts, { libraryId: customLibrary.id }).map((c) => c.item.id),
+    ).toEqual(['custom']);
+    expect(
+      applyLibraryFilters(contexts, { libraryId: 'library-video' }).map((c) => c.item.id),
+    ).toEqual(['builtin']);
+
+    const index = buildLibrarySearchIndex(contexts.map(toSearchDocument));
+    expect(searchDocumentIds(index, 'Programming Tutorials')).toEqual(['custom']);
   });
 });

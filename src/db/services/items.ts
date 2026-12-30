@@ -13,6 +13,7 @@ import {
   youtubeThumbnailUrl,
 } from '../../services/metadata/providers/youtube';
 import { normaliseUrl } from '../../services/url/normalise';
+import { builtinLibraryIdForType } from '../defaultLibraries';
 
 /**
  * Saved-item persistence (DATABASE_SCHEMA §4.1).
@@ -31,6 +32,7 @@ export interface SaveItemInput {
   creator?: string;
   durationSeconds?: number;
   contentType?: ContentType;
+  libraryId?: string;
   contentTypeHint?: ContentType;
   watchStatus?: WatchStatus;
   isArchived?: boolean;
@@ -58,6 +60,7 @@ export interface UpdateItemPatch {
   creator?: string;
   durationSeconds?: number;
   contentType?: ContentType;
+  libraryId?: string;
   watchStatus?: WatchStatus;
   isArchived?: boolean;
   notes?: string;
@@ -88,6 +91,24 @@ function resolveContentType(
   );
 }
 
+function normalizeBuiltinType(
+  type: ContentType | undefined,
+): Exclude<ContentType, 'other'> {
+  return type === undefined || type === 'other' ? 'bookmark' : type;
+}
+
+function seriesIncompatible(
+  existing: SavedItem,
+  targetType: Exclude<ContentType, 'other'>,
+): boolean {
+  return Boolean(
+    existing.seriesId && targetType !== 'tv-series' && targetType !== 'anime',
+  );
+}
+
+export const SERIES_DETACH_CONFIRMATION_MESSAGE =
+  'This item belongs to a series. Confirm series detachment before reclassifying it.';
+
 export async function saveItem(
   input: SaveItemInput,
   database: PersonalLibraryDatabase = defaultDb,
@@ -100,6 +121,20 @@ export async function saveItem(
   const normalisedUrl = normaliseUrl(parsed);
   const source = deriveSource(parsed);
   const now = Date.now();
+
+  // Primary library resolution: an explicit libraryId wins (validated);
+  // otherwise the classifier/builtin type maps to its stable built-in ID.
+  let libraryId: string;
+  let builtinType: Exclude<ContentType, 'other'>;
+  if (input.libraryId) {
+    const library = await database.libraries.get(input.libraryId);
+    if (!library) throw new Error('Library not found.');
+    libraryId = library.id;
+    builtinType = library.builtinType;
+  } else {
+    builtinType = normalizeBuiltinType(resolveContentType(input, parsed));
+    libraryId = builtinLibraryIdForType(builtinType);
+  }
   const item: SavedItem = {
     id: createId(),
     originalUrl,
@@ -116,7 +151,8 @@ export async function saveItem(
     sourceKey: source.sourceKey,
     sourceName: source.sourceName,
     sourceHostname: source.sourceHostname,
-    contentType: resolveContentType(input, parsed),
+    contentType: builtinType,
+    libraryId,
     watchStatus: input.watchStatus ?? 'want-to-watch',
     isArchived: input.isArchived ?? false,
     notes: cleanText(input.notes),
@@ -220,9 +256,33 @@ export async function updateItem(
   database: PersonalLibraryDatabase = defaultDb,
 ): Promise<SavedItem> {
   let updated: SavedItem | undefined;
-  await database.transaction('rw', database.items, async () => {
+  await database.transaction('rw', [database.items, database.libraries], async () => {
     const existing = await database.items.get(id);
     if (!existing) throw new Error('Saved item not found.');
+
+    // Primary-library sync: contentType patches move to the matching
+    // built-in library; libraryId patches move to that library. Both keep
+    // the denormalised effective type in sync and mark the choice as user.
+    let targetLibraryId = existing.libraryId;
+    let targetType = existing.contentType;
+    if (patch.libraryId !== undefined) {
+      const library = await database.libraries.get(patch.libraryId);
+      if (!library) throw new Error('Library not found.');
+      if (seriesIncompatible(existing, library.builtinType)) {
+        throw new Error(SERIES_DETACH_CONFIRMATION_MESSAGE);
+      }
+      targetLibraryId = library.id;
+      targetType = library.builtinType;
+    } else if (patch.contentType !== undefined) {
+      targetType = normalizeBuiltinType(patch.contentType);
+      if (seriesIncompatible(existing, targetType)) {
+        throw new Error(SERIES_DETACH_CONFIRMATION_MESSAGE);
+      }
+      targetLibraryId = builtinLibraryIdForType(targetType);
+    }
+    const libraryChanged =
+      targetLibraryId !== existing.libraryId || targetType !== existing.contentType;
+
     updated = {
       ...existing,
       title: patch.title !== undefined ? (cleanText(patch.title) ?? existing.title) : existing.title,
@@ -237,7 +297,14 @@ export async function updateItem(
         patch.durationSeconds !== undefined
           ? sanitiseDuration(patch.durationSeconds)
           : existing.durationSeconds,
-      contentType: patch.contentType ?? existing.contentType,
+      contentType: targetType,
+      libraryId: targetLibraryId,
+      classificationSource: libraryChanged
+        ? 'user'
+        : existing.classificationSource,
+      classificationConfidence: libraryChanged
+        ? 'high'
+        : existing.classificationConfidence,
       watchStatus: patch.watchStatus ?? existing.watchStatus,
       isArchived: patch.isArchived ?? existing.isArchived,
       notes: patch.notes !== undefined ? cleanText(patch.notes) : existing.notes,
@@ -268,17 +335,19 @@ export async function reclassifyItem(
   detachSeriesConfirmed = false,
   database: PersonalLibraryDatabase = defaultDb,
 ): Promise<SavedItem> {
-  const seriesCompatible = contentType === 'tv-series' || contentType === 'anime';
+  const builtinType = normalizeBuiltinType(contentType);
+  const seriesCompatible = builtinType === 'tv-series' || builtinType === 'anime';
   let result: SavedItem | undefined;
   await database.transaction('rw', [database.items, database.series], async () => {
     const item = await database.items.get(id);
     if (!item) throw new Error('Saved item not found.');
     if (item.seriesId && !seriesCompatible && !detachSeriesConfirmed) {
-      throw new Error('This item belongs to a series. Confirm series detachment before reclassifying it.');
+      throw new Error(SERIES_DETACH_CONFIRMATION_MESSAGE);
     }
     const updated: SavedItem = {
       ...item,
-      contentType,
+      contentType: builtinType,
+      libraryId: builtinLibraryIdForType(builtinType),
       classificationConfidence: 'high',
       classificationReasons: ['User-confirmed content type'],
       classificationSource: 'user',
@@ -292,6 +361,52 @@ export async function reclassifyItem(
     await database.items.put(updated);
     result = updated;
   });
+  if (!result) throw new Error('Saved item not found.');
+  return result;
+}
+
+/**
+ * Move an item to another primary library (built-in or custom) by stable
+ * ID. Series-incompatible targets require explicit detach confirmation;
+ * the item itself is never deleted or duplicated.
+ */
+export async function assignItemToLibrary(
+  id: string,
+  libraryId: string,
+  detachSeriesConfirmed = false,
+  database: PersonalLibraryDatabase = defaultDb,
+): Promise<SavedItem> {
+  let result: SavedItem | undefined;
+  await database.transaction(
+    'rw',
+    [database.items, database.libraries],
+    async () => {
+      const item = await database.items.get(id);
+      if (!item) throw new Error('Saved item not found.');
+      const library = await database.libraries.get(libraryId);
+      if (!library) throw new Error('Library not found.');
+      const compatible =
+        library.builtinType === 'tv-series' || library.builtinType === 'anime';
+      if (item.seriesId && !compatible && !detachSeriesConfirmed) {
+        throw new Error(SERIES_DETACH_CONFIRMATION_MESSAGE);
+      }
+      result = {
+        ...item,
+        libraryId: library.id,
+        contentType: library.builtinType,
+        classificationConfidence: 'high',
+        classificationReasons: ['User-selected library'],
+        classificationSource: 'user',
+        seriesId: item.seriesId && compatible ? item.seriesId : undefined,
+        seasonNumber:
+          item.seriesId && compatible ? item.seasonNumber : undefined,
+        episodeNumber:
+          item.seriesId && compatible ? item.episodeNumber : undefined,
+        updatedAt: Date.now(),
+      };
+      await database.items.put(result);
+    },
+  );
   if (!result) throw new Error('Saved item not found.');
   return result;
 }
@@ -327,11 +442,19 @@ export async function refreshItemMetadata(
       thumbnailUrl: sanitiseThumbnail(metadata.thumbnailUrl) ?? existing.thumbnailUrl,
       creator: cleanText(metadata.creator) ?? existing.creator,
       durationSeconds: sanitiseDuration(metadata.durationSeconds) ?? existing.durationSeconds,
-      // Automatic refresh never overwrites an explicit user choice.
+      // Automatic refresh never overwrites an explicit user choice; when
+      // it does reclassify, primary library + effective type move together
+      // (auto refresh only ever targets built-in libraries).
       contentType:
         existing.classificationSource === 'user'
           ? existing.contentType
-          : (metadata.contentTypeHint ?? existing.contentType),
+          : normalizeBuiltinType(metadata.contentTypeHint ?? existing.contentType),
+      libraryId:
+        existing.classificationSource === 'user'
+          ? existing.libraryId
+          : builtinLibraryIdForType(
+              normalizeBuiltinType(metadata.contentTypeHint ?? existing.contentType),
+            ),
       classificationSource: existing.classificationSource ?? (
         metadata.contentTypeHint ? 'auto' : undefined
       ),
