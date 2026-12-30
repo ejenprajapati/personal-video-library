@@ -595,7 +595,7 @@ export default function PopupApp() {
                   <a
                     href={item.originalUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     aria-label={`Open ${item.title}`}
                     className="shrink-0 text-muted-foreground hover:text-foreground"
                   >

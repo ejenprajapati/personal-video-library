@@ -220,6 +220,8 @@ Same compound-PK rationale as `itemTags`.
 | `viewMode` | `ViewMode` | ✔ | `'grid'` | Dashboard grid/list (FR-29) |
 | `defaultSort` | `SortOrder` | ✔ | `'created-desc'` | FR-28 |
 | `smartTagsEnabled` | `boolean` | ✔ | `true` | Gates suggestion generation (FR-17) |
+| `maxColumns` | `MaxColumns` | — | `4` | Wide-screen max grid columns (2–6) |
+| `lastExportedAt` | `number \| undefined` | — | — | Epoch ms of most recent JSON export (Phase 4) |
 | `createdAt` / `updatedAt` | `number` | ✔ | creation | Epoch ms |
 
 Dexie schema string: `'id'`. `getPreferences()` is get-or-create inside a
@@ -460,9 +462,14 @@ the sole restore format (Phase 4 prompt).
   `ensureDefaultLibrariesAndViews`. The planned Phase 4 backup envelope
   must be version 2 including `libraries`/`savedViews` (assignments live
   on items as `libraryId`).
-- Downgrade safety: an older build opening a newer DB gets Dexie's
-  `VersionError`; the dashboard catches open failures and shows an
-  "update the extension" message instead of a crash loop (verified Phase 5).
+- **Implemented (Phase 4):** Backup format **v2** adds `libraries` and
+  `savedViews` arrays plus `items[].libraryId`, matching DB schema v3;
+  legacy v1 backups remain importable (backfilled with built-in libraries
+  and system views during validation). Read-only `integrityCheck()` lives in
+  `src/db/services/integrity.ts`.
+- **Implemented (Phase 5):** Startup `VersionError` / DB-open failure
+  handling renders `DatabaseErrorFallback` in both dashboard and popup
+  entry points instead of crashing.
 - The service-worker/dashboard `versionchange` hitch (§9, ARCHITECTURE §9) is
   accepted: reloading an open page resolves a blocked upgrade.
 

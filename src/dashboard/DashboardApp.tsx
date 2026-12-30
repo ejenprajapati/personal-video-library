@@ -1656,7 +1656,7 @@ export default function DashboardApp() {
                           <a
                             href={item.originalUrl}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             aria-label="Open"
                           >
                             <ExternalLink aria-hidden />{' '}
