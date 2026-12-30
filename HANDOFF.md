@@ -20,6 +20,13 @@ started.
   fixed 16:9 and list mode is unaffected.
 - Added muted destructive button treatment for item/list/bulk/confirm and
   sidebar delete actions; deletion logic/confirmations unchanged.
+- Follow-up correction: the card action row used `flex-wrap` with standard
+  button padding, so the icon-only Delete wrapped under Edit at desktop
+  card widths. The row is now a single `flex-nowrap` container with
+  compact `px-2` Open/Organize/Edit buttons and the 32px Delete icon
+  immediately after Edit; list actions are explicitly nowrap too.
+  Verified visually in Edge (1440px, dark): Open | Organize | Edit | trash
+  on one row, no overflow.
 The approved remaining sequence is 3.4.2 card preferences → 3.4.3 schema v3
 libraries/views services → 3.4.4 primary-library integration/UI →
 3.4.5 library/view sidebar UI → 3.4.6 save-workflow integration/final
@@ -155,6 +162,7 @@ transaction — items are never deleted.
 
 - Branch: `feature/phase-3.4-library-customization` (from `d1ea6e0`)
 - Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete),
-  corrections commit `1a14e74` (icon-only delete + duplicate consistency).
+  corrections commit `1a14e74` (icon-only delete + duplicate consistency),
+  same-row correction `2b5ab27` (nowrap compact action row).
 - Push status: pushed after this docs commit; remote tip verified in the
   phase report. Prior base branches remain available.
