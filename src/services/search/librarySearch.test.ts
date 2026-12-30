@@ -22,6 +22,9 @@ function context(id: string, overrides: Partial<SearchItemContext['item']> = {})
       sourceName: overrides.sourceName ?? 'Example',
       sourceHostname: 'example.com',
       contentType: overrides.contentType ?? 'video',
+      libraryId:
+        overrides.libraryId ??
+        `library-${overrides.contentType === 'other' ? 'bookmark' : (overrides.contentType ?? 'video')}`,
       watchStatus: overrides.watchStatus ?? 'want-to-watch',
       isArchived: overrides.isArchived ?? false,
       createdAt: overrides.createdAt ?? 100,

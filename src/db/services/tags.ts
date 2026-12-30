@@ -78,11 +78,28 @@ export async function deleteTag(
   database: PersonalLibraryDatabase = defaultDb,
 ): Promise<boolean> {
   let existed = false;
-  await database.transaction('rw', [database.tags, database.itemTags], async () => {
-    existed = (await database.tags.get(id)) !== undefined;
-    await database.itemTags.where('tagId').equals(id).delete();
-    await database.tags.delete(id);
-  });
+  await database.transaction(
+    'rw',
+    [database.tags, database.itemTags, database.savedViews],
+    async () => {
+      existed = (await database.tags.get(id)) !== undefined;
+      await database.itemTags.where('tagId').equals(id).delete();
+      await database.tags.delete(id);
+      // Saved views referencing this tag lose the stale filter.
+      const views = await database.savedViews.toArray();
+      for (const view of views) {
+        if (view.filters.tagId === id) {
+          const filters = { ...view.filters };
+          delete filters.tagId;
+          await database.savedViews.put({
+            ...view,
+            filters,
+            updatedAt: Date.now(),
+          });
+        }
+      }
+    },
+  );
   return existed;
 }
 

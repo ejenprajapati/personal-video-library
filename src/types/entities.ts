@@ -56,6 +56,7 @@ export interface SavedItem {
   classificationConfidence?: 'high' | 'medium' | 'low';
   classificationReasons?: string[];
   classificationSource?: 'auto' | 'user';
+  libraryId: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -99,6 +100,57 @@ export interface ItemCollection {
   itemId: string;
   collectionId: string;
   createdAt: number;
+}
+
+export type LibraryKind = 'builtin' | 'custom';
+
+/**
+ * A primary library classification (Phase 3.4.3). Every item belongs to
+ * exactly one library via `libraryId`. Built-ins have stable IDs
+ * (`library-video`, …); custom libraries use UUIDs. `builtinType` is the
+ * effective classification used for series compatibility and defaults —
+ * for custom libraries it is an associated base type, not a membership rule.
+ */
+export interface Library {
+  id: string;
+  name: string;
+  normalisedName: string;
+  kind: LibraryKind;
+  builtinType: Exclude<ContentType, 'other'>;
+  description?: string;
+  visible: boolean;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SavedViewFilterConfig {
+  libraryId?: string;
+  contentType?: ContentType;
+  sourceKey?: string;
+  collectionId?: string;
+  tagId?: string;
+  watchStatus?: WatchStatus;
+  archived?: boolean;
+  dateFrom?: number;
+  dateTo?: number;
+  query?: string;
+  sort?: SortOrder | 'recently-added' | 'oldest-added' | 'alphabetical' | 'recently-updated';
+}
+
+/** A saved filter definition (Phase 3.4.3). Stores configuration only —
+ * never copies of items. */
+export interface SavedView {
+  id: string;
+  name: string;
+  normalisedName: string;
+  kind: 'system' | 'custom';
+  builtinKey?: 'recent' | 'want-to-watch' | 'watching' | 'completed' | 'archived';
+  visible: boolean;
+  filters: SavedViewFilterConfig;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface UserPreferences {

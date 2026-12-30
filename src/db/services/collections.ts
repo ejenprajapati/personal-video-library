@@ -74,11 +74,24 @@ export async function deleteCollection(
   let existed = false;
   await database.transaction(
     'rw',
-    [database.collections, database.itemCollections],
+    [database.collections, database.itemCollections, database.savedViews],
     async () => {
       existed = (await database.collections.get(id)) !== undefined;
       await database.itemCollections.where('collectionId').equals(id).delete();
       await database.collections.delete(id);
+      // Saved views referencing this collection lose the stale filter.
+      const views = await database.savedViews.toArray();
+      for (const view of views) {
+        if (view.filters.collectionId === id) {
+          const filters = { ...view.filters };
+          delete filters.collectionId;
+          await database.savedViews.put({
+            ...view,
+            filters,
+            updatedAt: Date.now(),
+          });
+        }
+      }
     },
   );
   return existed;
