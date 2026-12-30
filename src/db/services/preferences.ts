@@ -62,6 +62,7 @@ export interface PreferencesPatch {
   theme?: ThemePreference;
   cardSize?: CardSize;
   maxColumns?: MaxColumns;
+  lastExportedAt?: number;
 }
 
 export async function updatePreferences(
@@ -81,6 +82,7 @@ export async function updatePreferences(
       theme: patch.theme ?? existing.theme,
       cardSize: patch.cardSize ?? existing.cardSize,
       maxColumns: patch.maxColumns ?? existing.maxColumns,
+      lastExportedAt: patch.lastExportedAt ?? existing.lastExportedAt,
       updatedAt: Date.now(),
     };
     await database.preferences.put(updated);
