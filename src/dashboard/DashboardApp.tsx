@@ -9,6 +9,7 @@ import {
 import {
   AlertTriangle,
   ExternalLink,
+  Settings2,
   Folder,
   Globe,
   LayoutGrid,
@@ -34,7 +35,13 @@ import { useLibrarySearch } from '../hooks/useLibrarySearch';
 import type { LibraryFilters, LibrarySort } from '../services/search/types';
 import EditSavedItemDialog from './EditSavedItemDialog';
 import SavedItemListView from './SavedItemListView';
-import type { SavedItem, ThemePreference, WatchStatus } from '../types/entities';
+import type {
+  CardSize,
+  MaxColumns,
+  SavedItem,
+  ThemePreference,
+  WatchStatus,
+} from '../types/entities';
 import SaveTaggingBanner from './SaveTaggingBanner';
 import ItemThumbnail from '../components/ItemThumbnail';
 import {
@@ -68,6 +75,23 @@ type Selection =
   | { kind: 'source'; key: string }
   | { kind: 'collection'; id: string }
   | { kind: 'series'; id: string };
+
+const GRID_COLUMNS_CLASS: Record<MaxColumns, string> = {
+  2: 'grid-cols-1 sm:grid-cols-2',
+  3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+  4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+  5: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5',
+  6: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6',
+};
+
+const CARD_LAYOUT_CLASS: Record<
+  CardSize,
+  { gap: string; padding: string; title: string }
+> = {
+  small: { gap: 'gap-3', padding: 'p-2', title: 'text-[13px] leading-snug min-h-9' },
+  medium: { gap: 'gap-4', padding: 'p-3', title: 'text-sm min-h-10' },
+  large: { gap: 'gap-6', padding: 'p-4', title: 'text-base min-h-12' },
+};
 
 type FormMessage =
   | { kind: 'saved' | 'duplicate'; itemId: string }
@@ -174,6 +198,19 @@ export default function DashboardApp() {
   const setDashboardViewMode = (next: 'grid' | 'list') => {
     setViewModeOverride(next);
     void updatePreferences({ viewMode: next }).catch(() => undefined);
+  };
+
+  // Phase 3.4.2 layout preferences: defaults Medium / 4 columns.
+  const [cardSizeOverride, setCardSizeOverride] = useState<CardSize | null>(null);
+  const [maxColumnsOverride, setMaxColumnsOverride] = useState<MaxColumns | null>(null);
+  const cardSize: CardSize = cardSizeOverride ?? preferences?.cardSize ?? 'medium';
+  const maxColumns: MaxColumns = maxColumnsOverride ?? preferences?.maxColumns ?? 4;
+  const [layoutSettingsOpen, setLayoutSettingsOpen] = useState(false);
+
+  const setCardLayoutPreference = (patch: { cardSize?: CardSize; maxColumns?: MaxColumns }) => {
+    if (patch.cardSize) setCardSizeOverride(patch.cardSize);
+    if (patch.maxColumns) setMaxColumnsOverride(patch.maxColumns);
+    void updatePreferences(patch).catch(() => undefined);
   };
 
   // Focus/error deep links are consumed once, then cleaned from the URL.
@@ -763,7 +800,7 @@ export default function DashboardApp() {
                     <button
                       type="button"
                       aria-label={`Delete collection ${collection.name}`}
-                      className="px-1 text-muted-foreground hover:text-destructive"
+                      className="rounded px-1 text-destructive/80 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
                       onClick={() =>
                         void sidebarRun(async () => {
                           if (
@@ -849,7 +886,7 @@ export default function DashboardApp() {
                 <button
                   type="button"
                   aria-label={`Delete series ${series.title}`}
-                  className="px-1 text-muted-foreground hover:text-destructive"
+                  className="rounded px-1 text-destructive/80 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
                   onClick={() =>
                     void sidebarRun(async () => {
                       if (
@@ -1178,6 +1215,79 @@ export default function DashboardApp() {
             >
               <Menu className="size-4" aria-hidden />
             </Button>
+            <div className="relative">
+              <Button
+                type="button"
+                size="icon"
+                variant={layoutSettingsOpen ? 'secondary' : 'ghost'}
+                aria-label="Layout settings"
+                aria-expanded={layoutSettingsOpen}
+                aria-controls="layout-settings-panel"
+                onClick={() => setLayoutSettingsOpen((current) => !current)}
+              >
+                <Settings2 className="size-4" aria-hidden />
+              </Button>
+              {layoutSettingsOpen && (
+                <>
+                  <div
+                    aria-hidden
+                    className="fixed inset-0 z-30"
+                    onClick={() => setLayoutSettingsOpen(false)}
+                  />
+                  <div
+                    id="layout-settings-panel"
+                    role="dialog"
+                    aria-label="Layout settings"
+                    className="absolute top-full right-0 z-40 mt-2 w-64 rounded-lg border border-border bg-card p-3 text-card-foreground shadow-lg"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') setLayoutSettingsOpen(false);
+                    }}
+                  >
+                    <div className="space-y-3">
+                      <div>
+                        <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+                          Card size
+                        </p>
+                        <div className="flex gap-1" role="group" aria-label="Card size">
+                          {(['small', 'medium', 'large'] as CardSize[]).map((size) => (
+                            <Button
+                              key={size}
+                              type="button"
+                              size="sm"
+                              variant={cardSize === size ? 'secondary' : 'ghost'}
+                              aria-pressed={cardSize === size}
+                              onClick={() => setCardLayoutPreference({ cardSize: size })}
+                              className="flex-1 capitalize"
+                            >
+                              {size}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="block text-xs font-medium text-muted-foreground">
+                        Maximum cards per row
+                        <select
+                          aria-label="Maximum cards per row"
+                          value={maxColumns}
+                          onChange={(event) =>
+                            setCardLayoutPreference({
+                              maxColumns: Number(event.target.value) as MaxColumns,
+                            })
+                          }
+                          className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                        >
+                          {[2, 3, 4, 5, 6].map((value) => (
+                            <option key={value} value={value}>
+                              {value}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1206,7 +1316,7 @@ export default function DashboardApp() {
               <Button
                 type="button"
                 size="sm"
-                variant="destructive"
+                variant="mutedDestructive"
                 onClick={() => setConfirmBulkDelete(true)}
               >
                 Delete selected
@@ -1240,7 +1350,7 @@ export default function DashboardApp() {
             onDelete={(item) => void handleDelete(item.id, item.title)}
           />
         ) : (
-          <ul className="mt-6 grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className={cn('mt-6 grid auto-rows-fr', GRID_COLUMNS_CLASS[maxColumns], CARD_LAYOUT_CLASS[cardSize].gap)}>
             {visibleItems.map((item) => {
               const itemTags = tagsByItem.get(item.id) ?? [];
               const itemCollections = collectionsByItem.get(item.id) ?? [];
@@ -1251,7 +1361,8 @@ export default function DashboardApp() {
                 <li
                   key={item.id}
                   className={cn(
-                    'flex h-full flex-col rounded-lg border border-border bg-card p-3 text-card-foreground',
+                    'flex h-full flex-col rounded-lg border border-border bg-card text-card-foreground',
+                    CARD_LAYOUT_CLASS[cardSize].padding,
                     focusedItemId === item.id && 'ring-2 ring-ring',
                     bulkActive &&
                       selectedIdSet.has(item.id) &&
@@ -1273,7 +1384,7 @@ export default function DashboardApp() {
                       </label>
                     )}
                   </div>
-                  <h3 className="mt-3 line-clamp-2 min-h-10 text-sm font-medium">{item.title}</h3>
+                  <h3 className={cn('mt-3 line-clamp-2 font-medium', CARD_LAYOUT_CLASS[cardSize].title)}>{item.title}</h3>
                   <label className="mt-2 flex items-center gap-2 text-xs">
                     <span className="text-muted-foreground">Watch status</span>
                     <select
@@ -1344,7 +1455,7 @@ export default function DashboardApp() {
                     </Button>
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant="mutedDestructive"
                       onClick={() => void handleDelete(item.id, item.title)}
                       aria-label={`Delete ${item.title}`}
                     >
@@ -1438,7 +1549,7 @@ export default function DashboardApp() {
               </Button>
               <Button
                 type="button"
-                variant="destructive"
+                variant="mutedDestructive"
                 onClick={() => void handleConfirmBulkDelete()}
               >
                 Delete permanently

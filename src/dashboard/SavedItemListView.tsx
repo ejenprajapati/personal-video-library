@@ -71,7 +71,7 @@ export default function SavedItemListView({
             </Button>
             <Button
               size="icon"
-              variant="ghost"
+              variant="mutedDestructive"
               onClick={() => onDelete(item)}
               aria-label={`Delete ${item.title}`}
               title="Delete"

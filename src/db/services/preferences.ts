@@ -1,5 +1,7 @@
 import { db as defaultDb, type PersonalLibraryDatabase } from '../database';
 import type {
+  CardSize,
+  MaxColumns,
   SortOrder,
   ThemePreference,
   UserPreferences,
@@ -14,6 +16,8 @@ export function defaultPreferences(now = Date.now()): UserPreferences {
     viewMode: 'grid',
     defaultSort: 'created-desc',
     smartTagsEnabled: true,
+    cardSize: 'medium',
+    maxColumns: 4,
     createdAt: now,
     updatedAt: now,
   };
@@ -56,6 +60,8 @@ export interface PreferencesPatch {
   smartTagsEnabled?: boolean;
   sidebarCollapsed?: boolean;
   theme?: ThemePreference;
+  cardSize?: CardSize;
+  maxColumns?: MaxColumns;
 }
 
 export async function updatePreferences(
@@ -73,6 +79,8 @@ export async function updatePreferences(
       smartTagsEnabled: patch.smartTagsEnabled ?? existing.smartTagsEnabled,
       sidebarCollapsed: patch.sidebarCollapsed ?? existing.sidebarCollapsed,
       theme: patch.theme ?? existing.theme,
+      cardSize: patch.cardSize ?? existing.cardSize,
+      maxColumns: patch.maxColumns ?? existing.maxColumns,
       updatedAt: Date.now(),
     };
     await database.preferences.put(updated);
