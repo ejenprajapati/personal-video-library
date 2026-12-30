@@ -32,6 +32,7 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
     'video' | 'movie' | 'tv-series' | 'anime' | 'playlist' | 'bookmark' | null
   >(null);
   const [classificationApplied, setClassificationApplied] = useState(false);
+  const [classificationError, setClassificationError] = useState<string | null>(null);
   const [manualTags, setManualTags] = useState<PendingManualTag[]>([]);
 
   const suggestions = useMemo(() => {
@@ -88,12 +89,27 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
   };
 
   const handleConfirmClassification = async () => {
-    if (!item || !classificationChoice) return;
+    if (!item) return;
+    // Untouched select means "accept the suggested type" — the effective
+    // choice must mirror the displayed select value, not the raw state.
+    const effectiveChoice = classificationChoice ?? suggestedType ?? 'bookmark';
+    const incompatible = Boolean(
+      item.seriesId && effectiveChoice !== 'tv-series' && effectiveChoice !== 'anime',
+    );
+    if (
+      incompatible &&
+      !window.confirm(
+        'This item belongs to a series. Changing its type will detach it from the series. Continue?',
+      )
+    ) {
+      setClassificationError('Type not changed. The item and its series relationship were preserved.');
+      return;
+    }
     try {
-      await reclassifyItem(item.id, classificationChoice, Boolean(item.seriesId));
+      await reclassifyItem(item.id, effectiveChoice, incompatible);
       setClassificationApplied(true);
     } catch {
-      setApplyError('Type could not be changed. The saved item remains in your library.');
+      setClassificationError('Type could not be changed. The saved item remains in your library.');
     }
   };
 
@@ -146,6 +162,11 @@ export default function SaveTaggingBanner({ itemId, onClose }: SaveTaggingBanner
               Skip
             </Button>
           </div>
+          {classificationError && (
+            <p className="text-sm text-destructive" role="alert">
+              {classificationError}
+            </p>
+          )}
         </div>
       )}
 

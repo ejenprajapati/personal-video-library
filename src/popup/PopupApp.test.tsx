@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PopupApp from './PopupApp';
 import { db } from '../db/database';
-import { listAllItems, saveItem } from '../db/services/items';
+import { getItem, listAllItems, saveItem } from '../db/services/items';
 import { tagsForItem } from '../db/services/tags';
 import { updatePreferences } from '../db/services/preferences';
 
@@ -11,13 +11,17 @@ import { updatePreferences } from '../db/services/preferences';
  * (mocked) worker save BEFORE suggestions render; tagging is opt-in via
  * "Add selected tags", and Skip/close can never lose the save.
  */
-function installChromeMock(saveTitle: string) {
+function installChromeMock(
+  saveTitle: string,
+  options?: { classificationConfidence?: 'low' },
+) {
   const sendMessage = vi.fn(
     async (request: { type: string; requestId: string }) => {
       const saved = await saveItem({
         originalUrl: 'https://example.com/watch',
         title: saveTitle,
         fromPage: true,
+        classificationConfidence: options?.classificationConfidence,
       });
       return { status: 'saved', requestId: request.requestId, itemId: saved.item.id };
     },
@@ -107,6 +111,22 @@ describe('PopupApp save-time tag selection', () => {
     await screen.findByRole('button', { name: /save to library/i });
     await waitFor(() => {
       expect(document.documentElement.classList.contains('dark')).toBe(true);
+    });
+  });
+
+  it('untouched Confirm in the low-confidence chooser records an explicit user choice', async () => {
+    installChromeMock('Complete Python Django REST API Tutorial', {
+      classificationConfidence: 'low',
+    });
+    render(<PopupApp />);
+    await saveFromPopup();
+    expect(
+      await screen.findByText('What type of content are you saving?'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(async () => {
+      const [item] = await listAllItems();
+      expect((await getItem(item!.id))?.classificationSource).toBe('user');
     });
   });
 

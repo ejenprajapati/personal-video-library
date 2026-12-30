@@ -298,7 +298,10 @@ export default function PopupApp() {
                 onClick={() => {
                   void reclassifyItem(
                     savedItem.id,
-                    (classificationChoice ?? savedItem.contentType) as
+                    (classificationChoice ??
+                      (savedItem.contentType === 'other'
+                        ? 'bookmark'
+                        : savedItem.contentType)) as
                       | 'video'
                       | 'movie'
                       | 'tv-series'
@@ -306,7 +309,15 @@ export default function PopupApp() {
                       | 'playlist'
                       | 'bookmark',
                     false,
-                  ).then(() => setClassificationApplied(true)).catch(() => undefined);
+                  )
+                    .then(() => setClassificationApplied(true))
+                    .catch(() =>
+                      setApplyErrorState({
+                        itemId: savedItemId,
+                        message:
+                          'Type could not be changed. The saved item remains in your library.',
+                      }),
+                    );
                 }}
               >
                 Confirm
