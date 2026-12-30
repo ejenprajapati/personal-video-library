@@ -393,6 +393,11 @@ export default function DashboardApp() {
     items === undefined ||
     (selection.kind === 'series' && seriesEpisodes === undefined);
 
+  const resolvedActiveViewId =
+    activeViewId && savedViews?.some((view) => view.id === activeViewId && view.visible)
+      ? activeViewId
+      : null;
+
   const heading = useMemo(() => {
     if (selection.kind === 'source') {
       return sources.find((s) => s.key === selection.key)?.name ?? 'Saved';
@@ -403,8 +408,29 @@ export default function DashboardApp() {
       );
     }
     if (selection.kind === 'series') return selectedSeries?.title ?? 'Series';
+    if (resolvedActiveViewId) {
+      return (
+        savedViews?.find((view) => view.id === resolvedActiveViewId)?.name ??
+        'All Saved'
+      );
+    }
+    if (filters.libraryId) {
+      return (
+        librariesById.get(filters.libraryId)?.name ??
+        'All Saved'
+      );
+    }
     return 'All Saved';
-  }, [selection, sources, collections, selectedSeries]);
+  }, [
+    selection,
+    sources,
+    collections,
+    selectedSeries,
+    resolvedActiveViewId,
+    savedViews,
+    filters.libraryId,
+    librariesById,
+  ]);
 
   const progress = useMemo(
     () => (selection.kind === 'series' ? computeSeriesProgress(visibleItems) : null),
@@ -537,7 +563,15 @@ export default function DashboardApp() {
   const setThemePreference = (theme: ThemePreference) => {
     void updatePreferences({ theme }).catch(() => undefined);
   };
-  const handleNavigate = (next: Selection) => {
+  const handleNavigate = (
+    next: Selection,
+    options?: { preserveFilters?: boolean },
+  ) => {
+    if (!options?.preserveFilters) {
+      setFilters({});
+      setSearchText('');
+      setActiveViewId(null);
+    }
     setSelection(next);
     setDrawerOpen(false);
   };
@@ -575,12 +609,8 @@ export default function DashboardApp() {
       setSort(normaliseViewSort(view.filters.sort));
     }
     setActiveViewId(view.id);
-    handleNavigate({ kind: 'all' });
+    handleNavigate({ kind: 'all' }, { preserveFilters: true });
   };
-  const resolvedActiveViewId =
-    activeViewId && savedViews?.some((view) => view.id === activeViewId && view.visible)
-      ? activeViewId
-      : null;
   const closeDrawerWithFocus = () => {
     setDrawerOpen(false);
     hamburgerRef.current?.focus();
@@ -667,9 +697,16 @@ export default function DashboardApp() {
             <button
               type="button"
               onClick={() => handleNavigate({ kind: 'all' })}
-              aria-current={selection.kind === 'all' ? 'page' : undefined}
+              aria-current={
+                selection.kind === 'all' && !resolvedActiveViewId && !filters.libraryId
+                  ? 'page'
+                  : undefined
+              }
               aria-label={collapsed ? 'All Saved' : undefined}
-              className={navButtonClass(selection.kind === 'all', collapsed)}
+              className={navButtonClass(
+                selection.kind === 'all' && !resolvedActiveViewId && !filters.libraryId,
+                collapsed,
+              )}
               {...railTooltipProps(collapsed, 'All Saved')}
             >
               <LayoutGrid className="size-5 shrink-0" aria-hidden />
@@ -718,15 +755,14 @@ export default function DashboardApp() {
                     aria-label={collapsed ? library.name : undefined}
                     onClick={() => {
                       setActiveViewId(null);
-                      setFilters((current) => ({
-                        ...current,
-                        libraryId: library.id,
-                        contentType: undefined,
-                      }));
-                      handleNavigate({ kind: 'all' });
+                      setSearchText('');
+                      setFilters({ libraryId: library.id });
+                      handleNavigate({ kind: 'all' }, { preserveFilters: true });
                     }}
                     className={navButtonClass(
-                      !resolvedActiveViewId && filters.libraryId === library.id,
+                      selection.kind === 'all' &&
+                        !resolvedActiveViewId &&
+                        filters.libraryId === library.id,
                       collapsed,
                     )}
                     {...railTooltipProps(collapsed, library.name)}
