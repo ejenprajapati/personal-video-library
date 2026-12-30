@@ -4,9 +4,30 @@ _Last updated: 2026-12-29 (Phase 3.4.2 layout preferences)_
 
 ## Current development phase
 
-**Phase 3.4.2 — Card Layout Preferences + Muted Delete Styling: complete,
-pending review.** Subphase 3.4.3 (schema v3 libraries/views) has **not**
-started.
+**Phase 3.4.3 — Primary Library Schema v3 + Library/View Services:
+complete, pending review.** Subphase 3.4.4 (primary-library UI integration)
+has **not** started.
+
+### Subphase 3.4.3 schema/services
+
+- Dexie v3 adds `libraries`/`savedViews` (stable IDs; built-ins seeded in
+  migration + lazily for fresh DBs) and backfills every item’s primary
+  `libraryId` from legacy `contentType` (`other` → bookmark). Item IDs and
+  joins preserved; `contentType` remains as the denormalised effective type
+  kept in sync by services.
+- `libraries` service: idempotent seeding, custom create (unique
+  case-insensitive names), rename (stable ID), hide/restore built-ins
+  (Uncategorized cannot be hidden), counts, and custom deletion requiring an
+  explicit destination (Uncategorized or another library) in one transaction
+  — items are moved, never deleted.
+- `assignItemToLibrary` moves the primary library, marks explicit user
+  choice, and requires confirmation to detach from a series; refresh never
+  overwrites a user library.
+- `savedViews` service: system seeds (recent/want/watching/completed/
+  archived), custom CRUD with filter validation; system delete hides,
+  custom delete removes only the definition. Collection/tag deletion strips
+  stale view filters transactionally.
+- UI integration of libraries/views is Subphase 3.4.4/3.4.5 by design.
 
 ### Subphase 3.4.2 layout
 
@@ -119,7 +140,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **31 files, 151 tests passed** (Phase 3.4.2 layout + corrections: icon-only muted delete, duplicate keyboard/context/popup/banner handling with no suggestions or second record) |
+| `npm test` | ✅ **33 files, 164 tests passed** (Phase 3.4.3: v2→v3 migration mapping/preservation, library CRUD/rename/hide/destination-delete, assignment/series guard, saved-view CRUD + stale-filter cleanup) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -169,6 +190,7 @@ transaction — items are never deleted.
 - Subphase 3.4.1 commit: `b3ee528`. Subphase 3.4.2 commit: `c61b101` (layout prefs + muted delete),
   corrections commit `1a14e74` (icon-only delete + duplicate consistency),
   same-row correction `2b5ab27` (nowrap compact action row), footer
-  correction `58c1cc1` (space-between anchored Delete).
+  correction `58c1cc1` (space-between anchored Delete), 3.4.3 schema commit
+  `c7c0923` (v3 libraries/views + primary libraryId migration).
 - Push status: pushed after this docs commit; remote tip verified in the
   phase report. Prior base branches remain available.
