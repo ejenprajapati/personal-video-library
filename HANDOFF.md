@@ -1,11 +1,38 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 3.3 organize-dialog/tagging completion)_
+_Last updated: 2026-12-29 (Phase 3.4.1 confirmation fix)_
 
 ## Current development phase
 
-**Phase 3.3 — Organize Dialog and Unified Tagging: complete, pending
-review.** No later phase started.
+**Phase 3.4.1 — Content-Type Confirmation Fix: complete, pending review.**
+Subphase 3.4.2 (card layout preferences/delete styling) has **not** started.
+The approved remaining sequence is 3.4.2 card preferences → 3.4.3 schema v3
+libraries/views services → 3.4.4 primary-library integration/UI →
+3.4.5 library/view sidebar UI → 3.4.6 save-workflow integration/final
+verification. Custom libraries will be genuine primary classifications
+with stable IDs (built-ins seeded; custom = UUID + associated builtin base
+type); items have one `libraryId`; collections remain separate m2m;
+built-ins are renameable/hideable (restorable), Uncategorized is a hidden
+stable system library that cannot be deleted, and custom-library deletion
+requires an explicit destination (Uncategorized or another library) in a
+transaction — items are never deleted.
+
+### Subphase 3.4.1 root cause and fix
+
+- Root cause: `SaveTaggingBanner` displayed the suggested type via a
+  fallback (`classificationChoice ?? suggestedType`) but Confirm guarded on
+  the raw nullable state, so accepting the untouched suggestion was a no-op.
+  It also passed `Boolean(seriesId)` as detach confirmation, bypassing
+  series protection, and classification errors were written to tag-error
+  state that is not rendered in the no-suggestions branch.
+- Fix: Confirm now uses the effective displayed choice, asks for explicit
+  series-detach confirmation only when the target type is incompatible,
+  passes that explicit boolean to `reclassifyItem`, and renders a dedicated
+  classification error. Popup fallback now also normalises legacy `other`
+  to `bookmark` and surfaces reclassification failures instead of swallowing.
+- Regression tests: untouched Confirm applies suggested type as
+  `classificationSource:'user'` in banner and popup; changed selection wins;
+  cancelling series detachment preserves type + relationship.
 
 ## Phase 3.3 implementation summary
 
@@ -49,7 +76,7 @@ review.** No later phase started.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **28 files, 135 tests passed** |
+| `npm test` | ✅ **30 files, 146 tests passed** (Phase 3.4.1: untouched-confirm banner + popup, changed selection, detach-cancel preservation) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -84,9 +111,15 @@ review.** No later phase started.
 4. Reclassify a saved item through Edit, refresh/close/reopen, verify the
    explicit choice survives refresh.
 5. Repeat duplicate saves and verify no second item appears.
+6. On an uncertain save, click Confirm **without touching the dropdown**
+   (accepting the displayed suggestion) and verify the type is recorded
+   as an explicit user choice; then try changing the type first and
+   confirming again duplicates nothing. On a series episode, cancel the
+   detach prompt and verify type + series are unchanged.
 
 ## Git
 
-- Branch: `feature/phase-3.2-universal-thumbnails`
-- Implementation commits: `e50fbf1`, `26c0a3e`
-- Push status: verify remote tip after pushing.
+- Branch: `feature/phase-3.4-library-customization` (from `d1ea6e0`)
+- Subphase 3.4.1 commit: `b3ee528` (confirmation fix + handoff this commit)
+- Push status: pushed after this docs commit; remote tip verified in the
+  phase report. Prior base branches remain available.
