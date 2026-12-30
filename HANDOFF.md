@@ -1,12 +1,47 @@
 # HANDOFF — Personal Video Library Browser Extension
 
-_Last updated: 2026-12-29 (Phase 3.4.2 layout preferences)_
+_Last updated: 2026-12-30 (Phase 3.4.4 primary-library integration)_
 
 ## Current development phase
 
-**Phase 3.4.3 — Primary Library Schema v3 + Library/View Services:
-complete, pending review.** Subphase 3.4.4 (primary-library UI integration)
-has **not** started.
+**Phase 3.4.4 — Primary-Library Integration: complete, pending review.**
+Subphase 3.4.5 (library and saved-view management UI) and Subphase 3.4.6
+(save-workflow integration and final verification) have **not** started.
+
+### Subphase 3.4.4 primary-library integration
+
+- Base commit `f18e3db` (OpenCode) plus follow-up completion fixes:
+  - Search snapshot (`useLibrarySnapshot.ts`) reads `db.libraries` and
+    attaches the item's `Library` record; MiniSearch indexes `library`
+    (`name` + `builtinType`, boost `3`) and `applyLibraryFilters` filters
+    strictly by primary `libraryId`.
+  - Dashboard sidebar library rows are data-driven via `useLibraries(true)`
+    (visible, excluding `library-uncategorized`), show live item counts
+    resolved by `effectiveLibraryId`, and filter by `libraryId`.
+  - Dashboard toolbar filter (`Filter library`) lists libraries by stable
+    ID (showing `Uncategorized` only while actively filtered to it).
+  - Grid cards, list view (`SavedItemListView`), and the `OrganizeDialog`
+    subtitle resolve displayed library names from library records by stable
+    ID rather than raw `contentType`.
+  - `EditSavedItemDialog` and `OrganizeDialog` expose primary-library
+    selectors backed by `assignItemToLibrary` with series-detach
+    confirmation preserved; default libraries/views seed idempotently on
+    mount (`ensureDefaultLibrariesAndViews`).
+  - Added regression test coverage in `librarySearch.test.ts` (strict
+    `libraryId` filtering and custom library name search) and
+    `OrganizePanel.test.tsx` (resolved library name subtitle), and fixed an
+    async `useLiveQuery` race in `DashboardApp.nav.test.tsx` (awaiting
+    `findByRole('button', { name: 'YouTube' })` after collapsing the rail).
+  - **Known open issue flagged from Subphase 3.4.3 (not modified here):**
+    in `src/db/database.ts` v3 migration and `builtinLibraryIdForType`,
+    missing/`other`/unknown `contentType` values currently map to
+    `library-bookmark` rather than `library-uncategorized` (Section 12 of
+    the master brief). Requires separate approval if changing the v3
+    migration before 3.4.5/3.4.6.
+  - **Minor note:** `OrganizePanel.tsx` displays `currentLibraryName` from
+    `libraries` (fixed in this pass); `All Saved` navigation retains the
+    existing Phase 3 filter-composition behavior (does not automatically
+    clear `filters.libraryId`).
 
 ### Subphase 3.4.3 schema/services
 
@@ -140,7 +175,7 @@ transaction — items are never deleted.
 |---|---|
 | `npm run typecheck` | ✅ clean |
 | `npm run lint` | ✅ clean |
-| `npm test` | ✅ **33 files, 164 tests passed** (Phase 3.4.3: v2→v3 migration mapping/preservation, library CRUD/rename/hide/destination-delete, assignment/series guard, saved-view CRUD + stale-filter cleanup) |
+| `npm test` | ✅ **33 files, 166 tests passed** (Phase 3.4.4: `libraryId` search/filter + custom library name match, `OrganizeDialog` library subtitle + move, `EditSavedItemDialog` library assignment, `DashboardApp.nav.test.tsx` async rail fix) |
 | `npm run build` | ✅ production build succeeded |
 | Manual Chrome | Not performed; manual steps below |
 
@@ -191,6 +226,8 @@ transaction — items are never deleted.
   corrections commit `1a14e74` (icon-only delete + duplicate consistency),
   same-row correction `2b5ab27` (nowrap compact action row), footer
   correction `58c1cc1` (space-between anchored Delete), 3.4.3 schema commit
-  `c7c0923` (v3 libraries/views + primary libraryId migration).
-- Push status: pushed after this docs commit; remote tip verified in the
-  phase report. Prior base branches remain available.
+  `c7c0923` (v3 libraries/views + primary libraryId migration), 3.4.4 base
+  commit `f18e3db` (primary-library dashboard/search integration).
+- Push status: pushed with Subphase 3.4.4 completion commit and docs update;
+  remote tip verified in the phase report. Prior base branches remain
+  available.
