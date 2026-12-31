@@ -15,7 +15,6 @@ backend, and zero tracking.
 - **Automatic metadata & thumbnail extraction**
   - On-action content extractor reading JSON-LD structured data, Open Graph, standard meta tags, and page titles.
   - Dedicated YouTube provider (watch, Shorts, live, `youtu.be` canonicalization, title cleanup, channel, and `hqdefault.jpg` thumbnail fallback).
-  - Conservative public-page adapters for GoPlay and KissKH; graceful fallback when sites expose minimal metadata.
 - **Primary libraries & saved views**
   - Every saved item belongs to exactly one primary library (`Videos`, `Movies`, `TV Series`, `Anime`, `Playlists`, `Bookmarks`, `Uncategorized`).
   - Create custom libraries with a base classification and optional description; rename, reorder, hide/restore libraries; delete custom libraries only with an explicit item-move destination (items are never deleted).
@@ -48,7 +47,6 @@ backend, and zero tracking.
 |---|---|---|
 | Dedicated provider | YouTube | Canonical URL deduplication (watch/Shorts/live/`youtu.be`), metadata & thumbnail fallback (`hqdefault.jpg`) |
 | Recognized sources | Netflix, Vimeo, Twitch | Source registry grouping/display name; generic public metadata extraction |
-| Public-page adapters | GoPlay, KissKH | Conservative public metadata hints; no private APIs or auth scraping |
 | Any other site | Any `http`/`https` URL | Manual/link saves store URL + derived source/title; page saves extract available OG/JSON-LD/title metadata |
 
 ## Install from GitHub Releases
@@ -124,7 +122,7 @@ npm run build      # production build into dist/ (app + content extractor)
 ## Known limitations
 
 - Context-menu uncertain saves open a dashboard tab for confirmation (MV3 cannot programmatically open the toolbar popup).
-- Real Google Chrome `--load-extension` restrictions mean final unpacked-load smoke checks should be run manually via `chrome://extensions` (especially `Alt + Shift + S` and real streaming sites like GoPlay/KissKH).
+- Real Google Chrome `--load-extension` restrictions mean final unpacked-load smoke checks should be run manually via `chrome://extensions` (especially `Alt + Shift + S` and real streaming sites.
 - Hotlinked thumbnail images may fail to load if removed by their publisher; graceful placeholders are shown.
 - In Dexie v3 migration (`src/db/database.ts`), missing/legacy `other`/unknown `contentType` values currently backfill to `library-bookmark` rather than `library-uncategorized` (documented from Phase 3.4.3).
 - Pre-existing non-failing React `act(...)` warnings appear in several jsdom component tests, and Vite emits a future-default notice for extensionless `./manifest.config` import in `vite.config.ts`.
